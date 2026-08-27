@@ -1,7 +1,9 @@
 import os
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
+import pytest_asyncio
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
@@ -28,3 +30,23 @@ def dji_sample_kml_bytes() -> bytes:
 @pytest.fixture
 def xag_sample_kml_bytes() -> bytes:
     return (FIXTURES_DIR / "xag" / "sample_xag_mission.kml").read_bytes()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _dispose_shared_db_engine_after_test() -> AsyncIterator[None]:
+    """app.shared.db.engine is a module-level singleton, created once and
+    bound to whatever asyncio event loop was current at that moment. Code
+    that goes through it directly - tenant_session(), used by
+    app.processing.tasks._run_flight_parse, and the FastAPI app's default
+    get_db_session dependency - can be left holding pooled connections bound
+    to a since-closed per-test event loop, since pytest-asyncio gives each
+    test its own loop by default. Disposing the engine after every test
+    forces the next test's first use to open fresh connections under its own
+    loop (SQLAlchemy's documented guidance for an AsyncEngine that outlives a
+    single event loop). A no-op for tests that never touch the database -
+    disposing a pool with no open connections is harmless.
+    """
+    yield
+    from app.shared.db import engine as shared_engine
+
+    await shared_engine.dispose()

@@ -6,7 +6,7 @@ from shapely.geometry import LineString, Polygon
 from app.flights.ingestion.models import SourceFormat
 from app.flights.normalization.models import DerivationType
 from app.flights.normalization.service import normalize_flight
-from app.flights.parsers.base import ExtractedValue, ParsedFlightData
+from app.flights.parsers.base import ExtractedValue, ParsedFlightData, TrackPoint
 from app.geospatial.coverage import CoverageResult
 
 
@@ -67,6 +67,34 @@ def test_normalize_marks_coverage_values_as_calculated_with_crs() -> None:
     coverage_prov = next(p for p in result.provenance_records if p.field_name == "covered_area_m2")
     assert coverage_prov.derivation_type == DerivationType.CALCULATED
     assert coverage_prov.calculation_crs == "EPSG:32631"
+
+
+def test_normalize_passes_through_track_points_unchanged() -> None:
+    points = [
+        TrackPoint(
+            sequence_index=0,
+            recorded_at=datetime(2026, 6, 1, 8, 0, tzinfo=UTC),
+            longitude=5.12,
+            latitude=52.09,
+            altitude_m=30.0,
+        ),
+        TrackPoint(
+            sequence_index=1,
+            recorded_at=datetime(2026, 6, 1, 8, 0, 10, tzinfo=UTC),
+            longitude=5.13,
+            latitude=52.10,
+            altitude_m=None,
+        ),
+    ]
+    result = normalize_flight(
+        _make_parsed(track_points=points), _make_coverage(), source_file_id=uuid.uuid4()
+    )
+
+    assert result.track_points == points
+    # Track points are not scalar Flight fields or provenance rows - they
+    # are persisted to their own table (see app/processing/tasks.py).
+    assert "track_points" not in result.flight_fields
+    assert not any(p.field_name == "track_points" for p in result.provenance_records)
     assert result.flight_fields["covered_area_m2"] == 8_000.0
     assert result.flight_fields["coverage_percentage"] == 80.0
 

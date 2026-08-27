@@ -133,3 +133,27 @@ class FlightValueProvenance(UUIDPrimaryKeyMixin, OrganizationOwnedMixin, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class FlightTrackPoint(UUIDPrimaryKeyMixin, OrganizationOwnedMixin, Base):
+    """One verified as-flown observation from a source gx:Track (position,
+    altitude where present, and a real recorded timestamp) - see the
+    docstring in alembic/versions/0006_flight_track_points.py for why this
+    exists as its own additive table rather than changing route_geometry.
+    Never populated from a plain, untimed <LineString> - only a gx:Track
+    gives a genuine per-point timestamp to preserve.
+    """
+
+    __tablename__ = "flight_track_points"
+
+    flight_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("flights.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sequence_index: Mapped[int] = mapped_column(nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    position: Mapped[object] = mapped_column(Geometry(geometry_type="POINT", srid=4326), nullable=False)
+    altitude_m: Mapped[float | None] = mapped_column(Numeric(8, 3), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

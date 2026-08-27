@@ -99,22 +99,6 @@ def mint_token() -> Callable[..., str]:
     return _mint
 
 
-@pytest_asyncio.fixture(autouse=True)
-async def _dispose_shared_engine_after_test() -> AsyncIterator[None]:
-    """Code under test that doesn't go through the FastAPI dependency above -
-    tenant_session(), used directly by app.processing.tasks - still reads the
-    same module-level singleton engine from app.shared.db, so its pooled
-    connections can also be left bound to a now-closed per-test event loop.
-    Disposing it after every test forces the next test's first use to open
-    fresh connections under its own loop (SQLAlchemy's documented guidance
-    for an AsyncEngine that outlives a single event loop).
-    """
-    yield
-    from app.shared.db import engine as shared_engine
-
-    await shared_engine.dispose()
-
-
 @pytest_asyncio.fixture
 async def api_client(mock_supabase_auth: None) -> AsyncIterator[httpx.AsyncClient]:
     """A fresh engine per test, overriding the app's module-level singleton

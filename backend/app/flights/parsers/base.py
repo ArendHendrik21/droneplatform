@@ -20,6 +20,21 @@ class ParserError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class TrackPoint:
+    """One verified as-flown observation from a gx:Track: a real position and
+    recorded timestamp, with altitude when the source provided it. Never
+    built from a plain, untimed <LineString> - only a gx:Track pairs a
+    position with a genuine per-point timestamp (FLIGHT_DATA_SPEC.md §7, §11).
+    """
+
+    sequence_index: int
+    recorded_at: datetime
+    longitude: float
+    latitude: float
+    altitude_m: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ExtractedValue:
     """One raw value pulled from the source, carrying enough to build a
     provenance record later (FLIGHT_DATA_SPEC.md §15). Parsers never convert
@@ -51,6 +66,7 @@ class ParsedFlightData:
 
     route_geometry: BaseGeometry | None = None
     field_boundary_geometry: BaseGeometry | None = None
+    track_points: list[TrackPoint] = field(default_factory=list)
 
     task_type: str | None = None
     task_metadata: dict = field(default_factory=dict)

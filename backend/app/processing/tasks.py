@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from app.audit.service import record_audit_event
 from app.flights.ingestion.models import FlightSourceFile
-from app.flights.normalization.models import Flight, FlightValueProvenance
+from app.flights.normalization.models import Flight, FlightTrackPoint, FlightValueProvenance
 from app.flights.normalization.service import normalize_flight
 from app.flights.parsers.base import ParserError
 from app.flights.parsers.registry import parse_flight_source
@@ -128,6 +128,11 @@ async def _run_flight_parse(run_id: uuid.UUID, organization_id: uuid.UUID) -> No
                         FlightValueProvenance.flight_id == existing_flight.id
                     )
                 )
+                await session.execute(
+                    FlightTrackPoint.__table__.delete().where(
+                        FlightTrackPoint.flight_id == existing_flight.id
+                    )
+                )
             else:
                 flight = Flight(
                     organization_id=organization_id,
@@ -160,6 +165,18 @@ async def _run_flight_parse(run_id: uuid.UUID, organization_id: uuid.UUID) -> No
                         parser_version=rec.parser_version,
                     )
                 )
+
+            session.add_all(
+                FlightTrackPoint(
+                    organization_id=organization_id,
+                    flight_id=flight.id,
+                    sequence_index=point.sequence_index,
+                    recorded_at=point.recorded_at,
+                    position=f"SRID=4326;POINT({point.longitude} {point.latitude})",
+                    altitude_m=point.altitude_m,
+                )
+                for point in normalized.track_points
+            )
 
             run = await processing_service.get_processing_run(session, run_id)
             run.result_dataset_version = next_version

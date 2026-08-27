@@ -9,6 +9,8 @@ from xml.etree.ElementTree import Element
 
 from shapely.geometry import LineString, MultiLineString, MultiPolygon, Polygon
 
+from app.flights.parsers.base import TrackPoint
+
 KML_NS = "http://www.opengis.net/kml/2.2"
 GX_NS = "http://www.google.com/kml/ext/2.2"
 
@@ -79,6 +81,40 @@ def extract_track_timestamps(placemark: Element) -> list[datetime]:
                 if parsed:
                     timestamps.append(parsed)
     return timestamps
+
+
+def extract_track_points(placemark: Element) -> list[TrackPoint]:
+    """Verified as-flown observations from every gx:Track in this placemark:
+    position + recorded timestamp, with altitude when the coord triple
+    includes it. <when> and <gx:coord> are matched up by their respective
+    order within the track (not by document interleaving position), per the
+    gx:Track structure - a count mismatch (malformed source) truncates to
+    the shorter list rather than guessing a pairing or raising.
+    """
+    points: list[TrackPoint] = []
+    for track in findall(placemark, ".//gx:Track"):
+        whens = [parse_kml_timestamp(text_of(el) or "") for el in findall(track, "kml:when")]
+        coords = findall(track, "gx:coord")
+        for when, coord_el in zip(whens, coords, strict=False):
+            if when is None:
+                continue
+            value = text_of(coord_el)
+            if not value:
+                continue
+            parts = value.split()
+            if len(parts) < 2:
+                continue
+            altitude_m = float(parts[2]) if len(parts) >= 3 else None
+            points.append(
+                TrackPoint(
+                    sequence_index=len(points),
+                    recorded_at=when,
+                    longitude=float(parts[0]),
+                    latitude=float(parts[1]),
+                    altitude_m=altitude_m,
+                )
+            )
+    return points
 
 
 def extract_polygons(placemark: Element) -> list[Polygon]:

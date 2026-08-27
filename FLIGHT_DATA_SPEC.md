@@ -195,6 +195,10 @@ Flight
 
 Not all fields are mandatory.
 
+### Decision: point-level telemetry storage (`flight_track_points`)
+
+"points where available" above is satisfied by a dedicated `flight_track_points` table (one row per verified as-flown observation: position, altitude where the source provided it, and a real recorded timestamp), not by adding a Z/M dimension to `route_geometry` — see `docs/adr/0001-flight-track-point-telemetry-preservation.md` for the full reasoning and alternatives considered. It is populated only from a source `gx:Track` (or equivalent verified per-point telemetry structure) — never from a plain, untimed route line, which cannot supply a genuine per-point timestamp. This table is purely additive: it does not change `route_geometry`, the map, or the coverage calculation, and today nothing reads it back (no API endpoint or map layer yet) - it exists to stop discarding a real source observation, not to introduce a telemetry feature ahead of a concrete product need.
+
 ---
 
 ## 8. Source Data vs Derived Data
@@ -275,9 +279,13 @@ Possible representations:
 - LineString/MultiLineString
 - ordered point/telemetry records where available
 
-The system must preserve source ordering where meaningful.
+The system must preserve source ordering where meaningful ("ordered point/telemetry records" is `flight_track_points`, §7).
 
 Route geometry must not be interpreted as application coverage automatically.
+
+### Open question: planned route vs. actual flight track
+
+`route_geometry` currently combines every line-shaped element found in the source (a planned/pre-mission route and an as-flown `gx:Track` alike) into one geometry, with no field-level distinction between them. This was assessed and deliberately left unchanged (`docs/adr/0001-flight-track-point-telemetry-preservation.md`): the only reliable per-element signal available is whether it carries a genuine per-point timestamp (a `gx:Track` does; a plain `<LineString>` may be a planned route, or may just be an untimed export with no way to tell), and the two fixtures examined so far are not enough evidence to design the right split without risking an invented distinction the source data doesn't actually support. Revisit once real operator source files are available.
 
 ---
 

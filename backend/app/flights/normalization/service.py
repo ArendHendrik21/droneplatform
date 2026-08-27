@@ -8,7 +8,7 @@ import uuid
 from dataclasses import dataclass
 
 from app.flights.normalization.models import DerivationType
-from app.flights.parsers.base import ParsedFlightData
+from app.flights.parsers.base import ParsedFlightData, TrackPoint
 from app.geospatial.coverage import CoverageResult
 
 NORMALIZATION_ALGORITHM_VERSION = 1
@@ -36,6 +36,7 @@ class NormalizedFlightResult:
     flight_fields: dict
     provenance_records: list[ProvenanceRecordData]
     quality_warnings: list[str]
+    track_points: list[TrackPoint]
 
 
 def normalize_flight(
@@ -166,7 +167,10 @@ def normalize_flight(
     }
 
     return NormalizedFlightResult(
-        flight_fields=flight_fields, provenance_records=provenance, quality_warnings=warnings
+        flight_fields=flight_fields,
+        provenance_records=provenance,
+        quality_warnings=warnings,
+        track_points=parsed.track_points,
     )
 
 

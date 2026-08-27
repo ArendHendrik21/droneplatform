@@ -5,11 +5,14 @@ the actual extraction logic lives here once; adapters just supply the
 manufacturer-specific configuration (FLIGHT_DATA_SPEC.md §16).
 """
 
+import dataclasses
+
 from app.flights.parsers.base import ExtractedValue, FlightParser, ParsedFlightData, ParserError
 from app.flights.parsers.kml_common import (
     extract_extended_data,
     extract_linestrings,
     extract_polygons,
+    extract_track_points,
     extract_track_timestamps,
     find,
     findall,
@@ -65,13 +68,22 @@ class GenericKmlFlightParser(FlightParser):
         route_lines = []
         boundary_polygons = []
         all_timestamps = []
+        all_track_points = []
         extended: dict[str, str] = {}
 
         for placemark in placemarks:
             route_lines.extend(extract_linestrings(placemark))
             boundary_polygons.extend(extract_polygons(placemark))
             all_timestamps.extend(extract_track_timestamps(placemark))
+            all_track_points.extend(extract_track_points(placemark))
             extended.update(extract_extended_data(placemark))
+
+        # extract_track_points numbers each placemark's points from 0 - a
+        # flight's full track spans potentially multiple placemarks, so
+        # sequence_index must be renumbered across the whole flight here.
+        all_track_points = [
+            dataclasses.replace(point, sequence_index=i) for i, point in enumerate(all_track_points)
+        ]
 
         route_geometry = to_multilinestring(route_lines)
         field_boundary_geometry = to_multipolygon(boundary_polygons)
@@ -156,6 +168,7 @@ class GenericKmlFlightParser(FlightParser):
             ended_at=ended_at,
             route_geometry=route_geometry,
             field_boundary_geometry=field_boundary_geometry,
+            track_points=all_track_points,
             task_type=task_name,
             task_metadata={"document_name": task_name} if task_name else {},
             application_product=application_product,

@@ -25,6 +25,14 @@ def test_xag_parse_extracts_route_and_boundary(xag_sample_kml_bytes: bytes) -> N
     assert result.application_volume_liters == 85.0
 
 
+def test_xag_parse_has_no_track_points(xag_sample_kml_bytes: bytes) -> None:
+    # The XAG fixture has only a plain, untimed <LineString> - no gx:Track -
+    # so there is no verified per-point observation to preserve.
+    parser = XAGParser()
+    result = parser.parse(xag_sample_kml_bytes)
+    assert result.track_points == []
+
+
 def test_xag_parse_missing_timestamps_is_warned(xag_sample_kml_bytes: bytes) -> None:
     parser = XAGParser()
     result = parser.parse(xag_sample_kml_bytes)

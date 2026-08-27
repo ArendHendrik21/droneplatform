@@ -43,6 +43,20 @@ def test_dji_parse_extracts_aircraft_and_application_fields(dji_sample_kml_bytes
     }
 
 
+def test_dji_parse_extracts_track_points_with_altitude(dji_sample_kml_bytes: bytes) -> None:
+    # The DJI fixture's gx:Track has 4 points, each with a real altitude -
+    # this must not be silently dropped (see the flight-data-model review).
+    parser = DJIParser()
+    result = parser.parse(dji_sample_kml_bytes)
+
+    assert len(result.track_points) == 4
+    assert [p.sequence_index for p in result.track_points] == [0, 1, 2, 3]
+    assert all(p.altitude_m == 30.0 for p in result.track_points)
+    assert result.track_points[0].longitude == 5.1205
+    assert result.track_points[0].latitude == 52.0905
+    assert result.track_points[-1].recorded_at > result.track_points[0].recorded_at
+
+
 def test_dji_parse_extracts_timestamps(dji_sample_kml_bytes: bytes) -> None:
     parser = DJIParser()
     result = parser.parse(dji_sample_kml_bytes)
