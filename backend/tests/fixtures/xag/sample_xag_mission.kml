@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+  <Document>
+    <name>XAG P100 - Field 7 Spray Operation</name>
+    <Placemark>
+      <name>Field Boundary</name>
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>
+              4.9000,51.9800,0 4.9060,51.9800,0 4.9060,51.9830,0 4.9000,51.9830,0 4.9000,51.9800,0
+            </coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+    <Placemark>
+      <name>Operation Route</name>
+      <LineString>
+        <coordinates>
+          4.9005,51.9805,25 4.9055,51.9805,25 4.9055,51.9810,25 4.9005,51.9810,25
+        </coordinates>
+      </LineString>
+      <ExtendedData>
+        <Data name="Model"><value>XAG P100</value></Data>
+        <Data name="SN"><value>XAG-9988776655</value></Data>
+        <Data name="SprayWidth"><value>7.0</value></Data>
+        <Data name="Material"><value>Fungicide ABC</value></Data>
+        <Data name="Volume"><value>85.0</value></Data>
+      </ExtendedData>
+    </Placemark>
+  </Document>
+</kml>

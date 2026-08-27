@@ -117,10 +117,11 @@ External/managed infrastructure:
 - React
 - Tailwind CSS
 - MapLibre GL JS
+- Node.js 22.x LTS (build/runtime)
 
 ### Backend
 
-- Python
+- Python 3.13.x — target production runtime. Code should avoid 3.13-incompatible patterns and avoid relying on anything known to be removed/changed in 3.14, so the future 3.13 → 3.14 upgrade stays low-risk.
 - FastAPI
 - Pydantic
 - SQLAlchemy
@@ -128,8 +129,8 @@ External/managed infrastructure:
 
 ### Database
 
-- PostgreSQL
-- PostGIS
+- PostgreSQL 18.x — target production major version. Do not target PostgreSQL 19 while it remains beta; revisit this pin once 19 reaches GA and via an ADR (§30), not silently.
+- PostGIS 3.4+
 
 ### Geospatial processing
 
@@ -139,10 +140,10 @@ External/managed infrastructure:
 
 ### Background processing
 
-- Redis
-- Celery
+- Redis 7.x
+- Celery 5.x
 
-Long-running work such as flight parsing, geometry calculations and report generation must run outside the synchronous HTTP request whenever practical.
+Redis and Celery are part of the production architecture from the first commit, not a later upgrade path for a synchronous prototype. Long-running, resource-intensive, independently retryable, or otherwise request-unsuitable work (flight parsing, ZIP/KMZ extraction, geospatial/coverage calculation, report/PDF generation, bulk imports, external synchronization) always runs as a Celery task, never inline in the HTTP request handler — including in the first vertical slice (§17, §18). The initial deployment may run a single worker process; the code path does not change when more workers are added later.
 
 ### Authentication
 
@@ -172,6 +173,10 @@ Long-running work such as flight parsing, geometry calculations and report gener
 - GitHub
 - GitHub Actions
 
+### Versioning Policy
+
+All framework/runtime versions above are pinned to major version only. Minor/patch versions float via lockfiles (`uv.lock`/`poetry.lock` for Python, `package-lock.json` for Node) and are advanced through routine dependency maintenance (see §18 Dependency Security), not through edits to this document. A major-version upgrade (e.g. Next.js 16 → 17, PostgreSQL 18 → 19, Python 3.13 → 3.14) is an architectural change and should be recorded as an ADR (§30), not adopted silently the moment it becomes available.
+
 ---
 
 ## 5. Frontend Architecture
@@ -195,6 +200,16 @@ The frontend must not:
 - perform authorization decisions
 - implement authoritative business rules that can be bypassed through the API
 
+### Frontend/Supabase boundary
+
+The frontend uses the Supabase Auth client SDK directly only for login, session refresh and obtaining the user's JWT. It does not use Supabase client SDKs to read/write business data. Every business-data request (customers, jobs, flights, documents, quotes, invoices) goes through the FastAPI backend, which independently validates the JWT (§19).
+
+Session handling uses the current Supabase SSR approach for Next.js (the `@supabase/ssr` package): auth cookies are set/read via Next.js middleware and server components, so the session survives server-side rendering and route handlers without storing tokens in `localStorage`. The browser only ever holds the Supabase **publishable/anon** key; the **service-role** key must never be present in any file shipped to the browser (bundled JS, `NEXT_PUBLIC_*` env vars, or otherwise) and is only used, if at all, by trusted backend/administrative code paths outside normal request handling (§19).
+
+The frontend may download files directly from object storage using short-lived signed URLs issued by the backend's `StorageService.create_signed_url()` (§11), but never receives long-lived credentials or a Storage service-role key.
+
+Business logic — validation rules, calculations, authorization decisions, state transitions — lives in the backend/domain layer only. The frontend may perform ergonomic client-side checks (e.g. disabling a submit button, inline form hints) purely for user experience, but every such rule must be re-enforced server-side; the frontend must never be the only place a business-critical rule is implemented, and must never talk to PostgreSQL directly to implement one.
+
 ### Map
 
 MapLibre GL JS is the map rendering engine.
@@ -215,12 +230,29 @@ The map must adapt to available data. A layer must not be displayed as authorita
 
 FastAPI is the HTTP/API layer.
 
-Suggested structure:
+### Repository layout
+
+The project is a single monorepo, matching the modular-monolith principle (§2.2): one repository, one place to review a cross-stack change, one CI pipeline.
+
+```text
+repo/
+├── frontend/         # Next.js application
+├── backend/          # FastAPI application + Celery workers (same codebase)
+├── docs/
+│   └── adr/
+└── .github/
+    └── workflows/
+```
+
+Celery workers run from the same `backend/` codebase and share its domain/business logic, but are started as a distinct process (`celery -A app.worker worker`) from the API process (`uvicorn app.main:app`) — logically separated, not a separate repository or microservice.
+
+Suggested `backend/` structure:
 
 ```text
 backend/
 ├── app/
 │   ├── main.py
+│   ├── worker.py         # Celery app entrypoint
 │   ├── config/
 │   ├── api/
 │   ├── auth/
@@ -232,6 +264,7 @@ backend/
 │   ├── quotes/
 │   ├── invoices/
 │   ├── documents/
+│   ├── processing/       # ProcessingRun model/service, shared by all task types
 │   ├── flights/
 │   │   ├── ingestion/
 │   │   ├── parsers/
@@ -491,20 +524,23 @@ Organization
   +-- Users
   |
   +-- Customers
-  |     |
-  |     +-- Jobs
   |
-  +-- Properties
+  +-- Properties (organization-owned)
   |
-  +-- Jobs
+  +-- Jobs (references exactly one Customer and one Property)
         |
         +-- Flights
+        |     |
+        |     +-- ProcessingRuns
+        |
         +-- Documents
         +-- Quotes
         +-- Invoices
 ```
 
-Spatial data should use appropriate PostGIS geometry/geography types and spatial indexes.
+A Property (field/parcel) belongs to the Organization, not to a single Customer. A Job references one Customer and one Property independently, so the same Property can be reused across Jobs for different Customers over time (contracted work, change of billing party, leased land). See PROJECT_SPEC.md §5 for the product-level rationale.
+
+Spatial data uses the PostGIS `geometry` type, not `geography` (§15), with appropriate spatial (GIST) indexes.
 
 Database schema changes must use Alembic migrations.
 
@@ -516,18 +552,59 @@ The application is multi-tenant from the beginning.
 
 Most organization-owned records must have an explicit organization relationship.
 
-Examples:
+Every organization-owned table must have an explicit, non-nullable `organization_id` column. This applies to, at minimum:
 - customers
+- properties
 - jobs
 - flights
+- flight source files
+- processing runs
 - documents
+- reports
 - quotes
 - invoices
+- audit records
 - compliance configuration
+- any other table holding organization-owned business data
 
-Tenant isolation must be enforced server-side.
+There is no "single-tenant first, add `organization_id` later" phase: `organization_id` is present in the very first migration for every table above.
 
-Where appropriate, PostgreSQL Row Level Security may provide an additional defense-in-depth layer.
+### RLS implementation pattern (decision)
+
+Tenant isolation is enforced in two layers, and cross-tenant access must be impossible through either layer alone — including a malicious user manually substituting another organization's object ID into an otherwise-valid, authenticated API request.
+
+**1. Primary: application-layer authorization.** The backend connects to PostgreSQL using a dedicated least-privilege application role (`app_user`): not the Supabase `service_role`, not a per-end-user Postgres role, and explicitly **not** granted the `BYPASSRLS` attribute. Every repository/query method for an organization-owned table requires an explicit `organization_id` obtained from the authenticated request context (§19); there is no code path that queries or writes a tenant-owned table without it.
+
+**2. Defense-in-depth: Row Level Security via a request-scoped session variable.** This is the one concrete, safe RLS pattern used everywhere in this system — do not invent a different one per table or per feature:
+
+- Every organization-owned table has RLS enabled and forced:
+  ```sql
+  ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE customers FORCE ROW LEVEL SECURITY;
+  ```
+  `FORCE` ensures RLS applies even if a future migration makes `app_user` the table owner (owners bypass RLS by default unless forced).
+- Policies read a Postgres session-local setting, with a **fail-closed** default when it is unset:
+  ```sql
+  CREATE POLICY tenant_isolation_select ON customers
+    FOR SELECT
+    USING (organization_id = NULLIF(current_setting('app.current_org_id', true), '')::uuid);
+
+  CREATE POLICY tenant_isolation_write ON customers
+    FOR INSERT WITH CHECK (organization_id = NULLIF(current_setting('app.current_org_id', true), '')::uuid)
+    ;
+  -- equivalent USING/WITH CHECK policies for UPDATE and DELETE
+  ```
+  `current_setting(..., true)` returns `NULL` instead of raising when the setting is missing; `NULL = organization_id` is never true, so an unset session variable yields **zero rows**, not all rows — a bug that forgets to set the variable fails safe.
+- At the start of every request's database transaction, the backend executes:
+  ```python
+  await session.execute(text("SET LOCAL app.current_org_id = :org_id"), {"org_id": str(organization_id)})
+  ```
+  `SET LOCAL` is transaction-scoped: it is automatically cleared when the transaction commits or rolls back, so it is safe to reuse pooled connections across unrelated requests/organizations — never use `SET SESSION` for this value, since that would leak across a pooled connection.
+- Celery workers apply the identical pattern: each task opens its own database session/transaction and issues the same `SET LOCAL app.current_org_id = ...` (sourced from the `ProcessingRun.organization_id`, §17) before touching any tenant-owned table.
+
+The backend must never use the Supabase `service_role` key for ordinary request handling, since that key bypasses RLS entirely; it is reserved for specific administrative/migration tasks run outside the normal request/worker path, and must never reach browser/client code (§5, §19; SECURITY.md §7).
+
+Because both layers independently derive `organization_id` from the same server-validated source (never from a client-supplied value), a manually altered object ID in a request either resolves to a row the application-layer query already excluded, or — if that check were ever missing — is excluded again by RLS. Automated tests must verify both layers independently (TESTING.md §9, §10).
 
 ---
 
@@ -535,30 +612,30 @@ Where appropriate, PostgreSQL Row Level Security may provide an additional defen
 
 Important values must retain provenance.
 
-A conceptual value record should be able to answer:
+The canonical provenance schema is defined once, in FLIGHT_DATA_SPEC.md §15, and is used everywhere a derived/imported value is stored — not only for flight data. It must be able to answer:
 
 ```text
-What is the value?
-What unit is it in?
-Where did it come from?
-Which source field produced it?
-Was it directly imported or calculated?
-If calculated, how?
-Which software/parser version produced it?
+What is the value, in its canonical internal unit?
+What was the original source value and unit, if any?
+Where did it come from (file, field)?
+Was it SOURCE, CALCULATED, INFERRED, USER_ENTERED or EXTERNAL_REFERENCE (§8 of FLIGHT_DATA_SPEC.md)?
+If calculated/inferred, by which method and version?
+Which parser/software version produced it?
 ```
 
-Example:
+Example (canonical internal value; hectares shown only for presentation):
 
 ```text
-value: 4.76
-unit: ha
-type: calculated
-source: DJI KML route geometry
-method: coverage calculation
+normalized_value: 47600
+normalized_unit: m2          # canonical internal unit per FLIGHT_DATA_SPEC.md §9
+derivation_type: CALCULATED
+calculation_method: coverage calculation
 calculation_version: 1
+source_format: DJI_KML
+# presentation layer renders this as 4.76 ha; ha is never the stored unit
 ```
 
-This is essential for customer trust, debugging and future audit/legal use.
+This is essential for customer trust, debugging and future audit/legal use. Do not create a second, differently-shaped provenance structure elsewhere in the codebase or documentation — extend the canonical schema instead.
 
 ---
 
@@ -587,6 +664,14 @@ For:
 - distance/area calculations where appropriate
 
 Coordinate reference systems must be explicit. The system must not silently assume that raw coordinates are in a projected metric CRS.
+
+### Spatial storage and calculation strategy (decision)
+
+- All geometry columns use the PostGIS `geometry` type, not `geography`. `geometry` gives predictable, better-performing behavior for the buffer/intersection-heavy coverage algorithms this product needs (§13 PROJECT_SPEC.md), and `geography`'s spherical calculations are unnecessary at field scale.
+- Geometries are **stored** in WGS84 (EPSG:4326) — the CRS KML/GPS sources natively provide — so raw data is preserved without lossy reprojection on ingest.
+- Area, distance and coverage **calculations** are performed after transforming the relevant geometry into an appropriate projected metric CRS selected per job, using the field's centroid longitude to pick the correct UTM zone (EPSG:326xx north / 327xx south). This keeps planar-geometry error negligible at the size of a single field or flight, without hard-coding one national grid.
+- The calculation CRS (EPSG code) used for a given derived value is recorded in that value's provenance record (§14; FLIGHT_DATA_SPEC.md §15) so results remain reproducible and auditable.
+- See FLIGHT_DATA_SPEC.md §10 for the parser/normalization-level detail of this rule.
 
 ---
 
@@ -620,6 +705,35 @@ The UI must distinguish:
 
 Long-running operations must use background workers where appropriate.
 
+### Terminology: Job vs. ProcessingRun
+
+"Job" is reserved exclusively for the business/operational assignment defined in PROJECT_SPEC.md §3 (customer, property, quote, flights, invoice, etc.). A background/async unit of work (Celery task execution, flight parsing attempt, report generation attempt) is called a **ProcessingRun**, never a "job," to avoid collision with the business entity.
+
+`ProcessingRun` is a single cross-domain entity used by every kind of background execution — flight parsing is its first and primary use case, but report generation, bulk imports and future async work reuse the same table/model rather than each domain inventing its own status-tracking mechanism. A `ProcessingRun` record has, at minimum:
+
+```text
+ProcessingRun
+├── id
+├── organization_id        (tenant scope, §13)
+├── task_type               (e.g. "flight_parse", "report_generate", "bulk_import")
+├── status                   (PENDING | RUNNING | SUCCEEDED | FAILED | RETRYING)
+├── attempt                   (retry counter)
+├── max_attempts
+├── source_file_id             (nullable — set when the run processes an uploaded file)
+├── job_id                      (nullable — set when the run belongs to a business Job)
+├── parser_version               (nullable — set for parsing runs)
+├── calculation_version            (nullable — set for calculation/analysis runs)
+├── result_dataset_version          (identifies which normalized/derived dataset this run produced)
+├── error                            (nullable — structured error detail on failure)
+├── created_at
+├── started_at
+└── finished_at
+```
+
+A `Flight`'s source file has one-to-many `ProcessingRun`s over time (§9, §10; FLIGHT_DATA_SPEC.md §4, §17). Processing must be safely retryable: a retried `ProcessingRun` produces a new attempt with its own `result_dataset_version` rather than mutating a partially-written result in place, so a crashed or retried run cannot leave corrupted or duplicated business records.
+
+**Broker/result-backend decision:** Redis is the Celery broker. Celery's Redis *result backend* is not used as a source of truth — the `ProcessingRun` row in PostgreSQL is the single authoritative status ledger, updated by the worker task itself as it progresses. This avoids two independent, potentially inconsistent status systems (Celery task state vs. business processing state); the frontend and API only ever read `ProcessingRun`, never Celery task IDs/state directly.
+
 Examples:
 - large file parsing
 - ZIP/KMZ processing
@@ -638,10 +752,10 @@ Conceptually:
 POST /flight-upload
        |
        v
-Create processing job
+Create ProcessingRun
        |
        v
-Return job status
+Return ProcessingRun status
        |
        v
 Worker processes asynchronously
@@ -682,6 +796,15 @@ The backend must validate authentication tokens and resolve:
 - role
 - permissions
 
+### Request-time auth flow (decision)
+
+1. Frontend authenticates against Supabase Auth directly (§5) and attaches the resulting JWT as a bearer token on every API request.
+2. FastAPI validates the JWT signature/expiry against Supabase's public keys on every request (no implicit trust of client-supplied claims).
+3. The backend resolves organization membership and role from its own `organizations`/`users` tables (not solely from JWT claims), since role/membership can change and must not require a new token to take effect.
+4. The resolved `organization_id` is used both for explicit query scoping and to set the `app.current_org_id` session variable that RLS policies check (§13).
+
+This keeps Supabase strictly as an identity provider; it never becomes an implicit source of authorization truth.
+
 Roles should be explicit.
 
 Example initial roles:
@@ -718,6 +841,7 @@ Minimum production requirements:
 - database backups
 - audit logging
 - minimal sensitive data in logs
+- data protection/retention policy (see SECURITY.md §22)
 
 ### File parsing
 
@@ -749,6 +873,12 @@ Examples:
 - permission changes
 
 Audit records should contain enough information to reconstruct important system actions without storing unnecessary sensitive information.
+
+### Immutability enforcement (decision)
+
+Audit tables are append-only, enforced at the database grant level: the application's database role has `INSERT` and `SELECT` on audit tables but no `UPDATE` or `DELETE` privilege. No API endpoint issues updates or deletes against audit records. There is intentionally no application code path that can modify or remove an audit entry.
+
+This creates a tension with GDPR erasure requests (SECURITY.md §22): audit rows containing personal data are anonymized/pseudonymized in place (e.g. replacing a name with a reference to a deleted-subject record) rather than deleted, per SECURITY.md §22.
 
 ---
 
@@ -816,13 +946,14 @@ Generated documents should be reproducible from stored structured data and a kno
 ## 25. Observability
 
 The production system should provide:
-- structured application logs
-- error tracking
-- worker/job status
-- health checks
-- basic performance metrics
+- structured application logs (JSON, not free-text) from both the API and Celery workers
+- a request correlation ID generated at the API edge and propagated into log lines, ProcessingRun records and any Celery task it enqueues, so a single request/upload can be traced end to end across process boundaries
+- error tracking with safe, sanitized reporting (no secrets, no full file contents, no raw personal data in error payloads)
+- `ProcessingRun` status as the primary window into worker/job health (§17); additionally, a basic worker liveness/heartbeat check so a stalled or crashed worker pool is visibly distinguishable from "no work queued"
+- health check endpoints for the API (liveness/readiness) suitable for use by the deployment platform
+- basic performance metrics (request latency, queue depth, ProcessingRun duration)
 
-Logs must not contain unnecessary customer or sensitive information.
+Logs must not contain unnecessary customer or sensitive information, and API error responses must never leak stack traces or internal implementation details to the client (SECURITY.md §16).
 
 ---
 
@@ -916,6 +1047,9 @@ Claude Code and other coding agents must follow these rules:
 13. Add tests for new core functionality.
 14. Prefer small, reviewable changes.
 15. Explain architectural deviations before implementing them.
+16. Do not duplicate business logic between frontend and backend; the backend/domain layer is authoritative (§5).
+17. Do not perform unrelated refactors while implementing a feature (TESTING.md §22).
+18. Do not write speculative code for capabilities not yet required by the current milestone (§18 PROJECT_SPEC.md).
 
 ---
 
@@ -968,10 +1102,12 @@ Do not introduce these without a concrete requirement:
 
 - Kubernetes
 - microservices
+- separate GIS services (geospatial logic lives in the backend/PostGIS, §15, not a standalone service)
 - Kafka
 - service mesh
 - custom identity provider
 - custom database engine
+- custom object-storage infrastructure (use the `StorageService` abstraction over managed/S3-compatible storage, §11)
 - distributed event bus
 - AI agent deciding legal compliance
 - fully automated pesticide/legal recommendations

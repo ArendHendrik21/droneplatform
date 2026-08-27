@@ -148,12 +148,12 @@ Never test geographic calculations only by checking that a number is non-null.
 Integration tests should verify:
 - migrations
 - creation of organizations
-- tenant isolation
-- customer/job relationships
+- tenant isolation, including that Row Level Security policies reject cross-organization access even when the application-layer scoping is bypassed in the test (proving RLS is a real second layer, not just a passive config flag), and that RLS fails closed — a query executed without `app.current_org_id` set returns zero rows, never all rows (ARCHITECTURE.md §13)
+- customer/job relationships, including a property referenced by jobs belonging to different customers
 - flight persistence
 - spatial columns/indexes
 - document metadata
-- audit records
+- audit records, including that the database role cannot UPDATE/DELETE an existing audit row (append-only enforcement, SECURITY.md §14)
 
 Use an isolated test database.
 
@@ -173,6 +173,7 @@ Test:
 - duplicate uploads
 - processing status
 - pagination
+- data subject export/erasure requests (SECURITY.md §22): export returns the expected personal data, erasure anonymizes personal identifiers while preserving records under legal retention (e.g. invoices, audit logs)
 
 A test should confirm that a user from organization A cannot retrieve organization B's job even if the ID is known.
 
@@ -189,25 +190,26 @@ Test:
 - malicious XML patterns
 - zip path traversal
 - oversized archive
-- duplicate checksum
+- duplicate checksum uploaded to the same job (rejected by default, existing file/ProcessingRun referenced; explicit reprocess/force-reupload overrides work as designed in FLIGHT_DATA_SPEC.md §18)
+- duplicate checksum uploaded to a different job in the same organization (allowed, non-blocking warning surfaced)
 - processing failure
 
 The original uploaded file must remain available after processing failure.
 
 ---
 
-## 12. Background Job Tests
+## 12. ProcessingRun / Background Worker Tests
 
 Test:
-- job creation
+- ProcessingRun creation (distinct from the business Job, ARCHITECTURE.md §17)
 - successful processing
 - retry behavior
 - failure state
-- idempotency
+- idempotency (duplicate-upload behavior per §11 above)
 - status updates
 - worker/database interaction
 
-A failed worker must not leave a job falsely marked as completed.
+A failed worker must not leave a ProcessingRun falsely marked as completed, and must not leave the business Job in an inconsistent state.
 
 ---
 

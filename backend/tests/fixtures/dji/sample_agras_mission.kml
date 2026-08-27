@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+  <Document>
+    <name>DJI Agras T40 - Field 12 Spray Mission</name>
+    <Placemark>
+      <name>Field Boundary</name>
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>
+              5.1200,52.0900,0 5.1250,52.0900,0 5.1250,52.0930,0 5.1200,52.0930,0 5.1200,52.0900,0
+            </coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+    <Placemark>
+      <name>Planned Route</name>
+      <LineString>
+        <coordinates>
+          5.1205,52.0905,30 5.1245,52.0905,30 5.1245,52.0910,30 5.1205,52.0910,30 5.1205,52.0915,30 5.1245,52.0915,30
+        </coordinates>
+      </LineString>
+    </Placemark>
+    <Placemark>
+      <name>Flight Track</name>
+      <ExtendedData>
+        <Data name="DroneModel"><value>DJI Agras T40</value></Data>
+        <Data name="DroneSN"><value>1AB2C3D4E5F6</value></Data>
+        <Data name="SprayWidth"><value>6.5</value></Data>
+        <Data name="Product"><value>Herbicide XYZ</value></Data>
+        <Data name="SprayVolume"><value>120.5</value></Data>
+      </ExtendedData>
+      <gx:Track>
+        <when>2026-06-01T08:00:00Z</when>
+        <gx:coord>5.1205 52.0905 30</gx:coord>
+        <when>2026-06-01T08:00:10Z</when>
+        <gx:coord>5.1245 52.0905 30</gx:coord>
+        <when>2026-06-01T08:00:20Z</when>
+        <gx:coord>5.1245 52.0910 30</gx:coord>
+        <when>2026-06-01T08:05:00Z</when>
+        <gx:coord>5.1205 52.0910 30</gx:coord>
+      </gx:Track>
+    </Placemark>
+  </Document>
+</kml>

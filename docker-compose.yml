@@ -1,0 +1,58 @@
+# Local development infrastructure only. The API and Celery worker run
+# natively via `uv run` against these services (see README.md) for fast
+# iteration; backend/Dockerfile packages them for containerized/production
+# deployment separately, where hostnames and secrets come from that
+# environment's own configuration (ARCHITECTURE.md §31).
+services:
+  postgres:
+    image: postgis/postgis:18-3.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: drone_platform
+      POSTGRES_PASSWORD: drone_platform_dev
+      POSTGRES_DB: drone_platform
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U drone_platform -d drone_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # S3-compatible object storage for local development. Supabase Storage exposes
+  # an S3-compatible API in production, so StorageService talks to both through
+  # the same boto3-based client (ARCHITECTURE.md §11) - this is not a mock.
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: drone_platform
+      MINIO_ROOT_PASSWORD: drone_platform_dev
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
+  minio_data:

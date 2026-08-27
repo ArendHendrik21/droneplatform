@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:18-3.5
+        env:
+          POSTGRES_USER: drone_platform
+          POSTGRES_PASSWORD: drone_platform_dev
+          POSTGRES_DB: drone_platform
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U drone_platform -d drone_platform"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+      minio:
+        image: bitnami/minio:latest
+        env:
+          MINIO_ROOT_USER: drone_platform
+          MINIO_ROOT_PASSWORD: drone_platform_dev
+        ports: ["9000:9000"]
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://app_user:app_user_dev_password@localhost:5432/drone_platform
+      MIGRATIONS_DATABASE_URL: postgresql+asyncpg://drone_platform:drone_platform_dev@localhost:5432/drone_platform
+      APP_DB_PASSWORD: app_user_dev_password
+      APP_ENV: development
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/0
+      CELERY_RESULT_BACKEND: redis://localhost:6379/1
+      SUPABASE_URL: https://ci-placeholder.supabase.co
+      SUPABASE_JWKS_URL: https://ci-placeholder.supabase.co/auth/v1/.well-known/jwks.json
+      STORAGE_ENDPOINT_URL: http://localhost:9000
+      STORAGE_ACCESS_KEY_ID: drone_platform
+      STORAGE_SECRET_ACCESS_KEY: drone_platform_dev
+      STORAGE_BUCKET: drone-platform-ci
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --all-groups
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Run migrations
+        run: uv run alembic upgrade head
+
+      - name: pytest (unit + integration)
+        run: uv run pytest -v
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build

@@ -131,6 +131,8 @@ The UI should avoid unnecessary duplication.
 
 If field/property information already exists, it should be reusable.
 
+A property belongs to the operator's organization, not exclusively to one customer. The same property may be referenced by jobs for different customers over time — for example, contracted work, a change in the requesting party, or leased land where the landowner and the paying customer differ (see ARCHITECTURE.md §12).
+
 ---
 
 ## 6. Pre-Flight Intelligence
@@ -235,6 +237,8 @@ Upload
 The user should be able to see processing status.
 
 Failed processing must produce a useful error and must not destroy the source file.
+
+Each upload or reprocessing attempt is tracked as its own **ProcessingRun**, distinct from the business **Job** defined in Section 3. A Job may contain several Flights, and each Flight's source file may accumulate multiple ProcessingRuns over time (for example, reprocessing with a newer parser version). See ARCHITECTURE.md §17 and FLIGHT_DATA_SPEC.md §4/§17.
 
 ---
 
@@ -536,31 +540,42 @@ The system should never convert an absent action into a false completed status.
 
 ## 24. MVP Boundary
 
-The first meaningful product milestone is NOT the complete commercial platform.
+The first meaningful product milestone is NOT the complete commercial platform, and it is NOT a disposable prototype either — it is the real production foundation (authentication, multi-tenancy, RLS, migrations, background processing, provenance, audit, tests, CI) built at limited functional scope.
 
 The first vertical slice is:
 
 ```text
-DJI KML/KMZ
-    -> upload
-    -> secure storage
-    -> parse
-    -> normalized flight
-    -> PostgreSQL/PostGIS
+User authentication (Supabase Auth)
+    -> organization resolution
+    -> secure flight upload
+    -> source file preservation
+    -> ProcessingRun created
+    -> Redis/Celery processing
+    -> DJI/XAG parser architecture (adapter-based)
+    -> normalized flight data
+    -> PostgreSQL/PostGIS persistence
+    -> provenance recorded
     -> interactive map
-    -> flight detail
-    -> basic customer export
+    -> flight detail page
+    -> first structured customer export
+    -> audit trail
+    -> automated tests
+    -> CI
 ```
 
-After this works reliably with real/demo source files, build outward into:
-- job management
-- customer management
-- pre-flight intelligence
-- compliance
-- reports
-- quotes
-- invoices
-- documents
+Every element of this slice is built production-grade the first time: real multi-tenant isolation (not added later), real Celery/Redis processing (not a synchronous shortcut), real provenance (not a placeholder), real tests and CI (not "add tests after"). The parser architecture targets both DJI and XAG KML/KMZ through the adapter pattern (FLIGHT_DATA_SPEC.md §2), even if only DJI fixtures are exercised end-to-end first.
+
+After this works reliably with real/demo source files, build outward — within the same architecture, not a rewrite — into:
+- Job management
+- Customer management
+- Property management
+- Pre-flight intelligence
+- Compliance
+- Reports
+- Quotes
+- Invoices
+- Documents
+- Customer portal
 
 ---
 

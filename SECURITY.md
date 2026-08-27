@@ -72,16 +72,28 @@ Frontend hiding is not authorization.
 
 Organization data must be isolated.
 
-A user from organization A must never be able to access:
-- customers of B
-- jobs of B
-- flights of B
-- documents of B
-- invoices of B
+A user from organization A must never be able to access organization B's:
+- customers
+- properties
+- jobs
+- flights
+- flight source files
+- processing runs
+- documents
+- reports
+- quotes
+- invoices
+- audit records
+- compliance configuration
+- any other organization-owned business data
 
-even if the user manually constructs an API request.
+even if the user manually constructs an API request or substitutes another organization's object ID into an otherwise valid, authenticated request.
 
-Use server-side authorization and, where appropriate, PostgreSQL Row Level Security as defense in depth.
+Isolation is enforced in two independent layers, both keyed off a server-resolved `organization_id` that is never taken from client input:
+1. **Application-layer authorization** — every query explicitly scoped by `organization_id`, resolved from the validated JWT.
+2. **PostgreSQL Row Level Security**, as defense in depth, using a per-request `app.current_org_id` session variable set via `SET LOCAL` within the request's database transaction, with policies that fail closed (deny, not allow-all) if the variable is ever unset.
+
+See ARCHITECTURE.md §13 for the complete, concrete implementation pattern (forced RLS, fail-closed policy predicate, Celery worker reuse of the same mechanism) and §19 for the authentication flow that produces `organization_id`. The backend's database role must never be the Supabase `service_role`, which bypasses RLS, and must not be granted `BYPASSRLS`.
 
 ---
 
@@ -233,6 +245,8 @@ Examples:
 
 Audit logs must be protected against unauthorized modification.
 
+Enforcement: audit tables are append-only at the database grant level — the application's database role has `INSERT`/`SELECT` only, no `UPDATE`/`DELETE`, on audit tables, and no API endpoint modifies or deletes audit records (ARCHITECTURE.md §21). Where a GDPR erasure request requires removing personal data from an audit row, the row is anonymized in place rather than deleted (§22).
+
 ---
 
 ## 15. Logging Rules
@@ -349,7 +363,47 @@ All legal/compliance information should identify:
 
 ---
 
-## 22. AI Safety Rules
+## 22. Data Protection and Retention (GDPR)
+
+The platform targets EU-based agricultural drone operators and stores personal data (customer contacts, operator accounts) alongside precise field-location and operational data. GDPR applies regardless of where infrastructure happens to be hosted, so this section is mandatory, not aspirational.
+
+### Legal basis
+
+- Customer and job data: processed under contract performance (delivering the requested drone service) and the operator organization's legitimate interest in its own operational records.
+- Marketing/non-essential communication, if ever added, requires separate, explicit consent — it must not piggyback on the contract-performance basis above.
+
+### Data residency
+
+- Production infrastructure (managed PostgreSQL/Supabase project region, object storage region, map tile/data providers) must be EU-hosted by default. Any exception (e.g. a non-EU map/weather provider) must be documented and, where personal or precise location data is involved, backed by a valid transfer mechanism (e.g. SCCs).
+
+### Data minimization
+
+- Only collect the personal data actually needed to deliver and administer the service (customer contact name/email/phone, operator user accounts). Do not add speculative "might be useful later" personal fields.
+
+### Data subject rights
+
+- **Access/export:** the backend must be able to produce a structured export of all personal data held about a given customer contact or user, across customers, jobs, documents and invoices they appear in.
+- **Erasure:** on a valid erasure request, personal identifiers are removed or anonymized in records that are not subject to a longer legal retention requirement (below). Where a record must be retained (e.g. an invoice under tax law, or an audit log entry per §14), the personal identifier is anonymized/pseudonymized in place rather than the record being deleted — the record's non-personal business content (amounts, dates, job reference) is preserved.
+- **Rectification:** customers/users must be able to have inaccurate personal data corrected through normal record editing; no special mechanism beyond standard update authorization is required.
+
+### Retention periods (defaults — confirm against the operator's actual jurisdiction before production launch)
+
+- **Financial records** (invoices, quotes accepted into a job): retained a minimum of 7 years, per typical NL/EU tax record-keeping requirements. Not eligible for early erasure of financial content; personal identifiers within them may still be anonymized on request where the identifier itself is not required by tax law.
+- **Operational records** (flights, reports, source files, maps): retained for the life of the organization's account by default, since operators may need historical records for their own customers/compliance. Deletable on an organization's explicit request, subject to the financial-record floor above where invoices reference the same job.
+- **Audit logs**: retained for a minimum of 1 year for security/incident-investigation purposes; personal identifiers within them follow the erasure rule above rather than deletion (§14).
+- Retention periods are configuration, not hard-coded constants, so they can be adjusted per legal advice without a code change.
+
+### Sub-processors
+
+- Any third party that processes personal data on the platform's behalf (Supabase, object storage provider, map/tile provider, error-tracking/observability vendor) requires a Data Processing Agreement (DPA) before production use. Maintain a list of active sub-processors.
+
+### Breach notification
+
+- A personal-data breach follows the incident-response procedure (§24) and, where required by GDPR Art. 33/34, includes assessment of the 72-hour supervisory-authority notification requirement. This must be a documented, rehearsed procedure before production launch, not improvised during an actual incident.
+
+---
+
+## 23. AI Safety Rules
 
 AI coding agents must not:
 - disable security controls to make tests pass
@@ -365,7 +419,7 @@ Any security-sensitive architectural change requires explicit review.
 
 ---
 
-## 23. Incident Response
+## 24. Incident Response
 
 The application should eventually support:
 - error monitoring
@@ -378,7 +432,7 @@ A documented incident-response procedure should exist before production launch.
 
 ---
 
-## 24. Security Definition of Done
+## 25. Security Definition of Done
 
 A feature is not production-ready if it:
 - exposes cross-tenant data
@@ -388,3 +442,4 @@ A feature is not production-ready if it:
 - leaks sensitive information in logs
 - disables required security checks
 - cannot be migrated safely
+- cannot fulfill a data-subject export or erasure request (§22)

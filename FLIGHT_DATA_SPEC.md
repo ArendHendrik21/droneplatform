@@ -52,7 +52,11 @@ The raw source is immutable from the application's normal workflow.
 
 ## 4. Processing States
 
-A flight source should move through explicit states:
+Each attempt to process a flight source file is tracked as a distinct **ProcessingRun** record with `task_type = "flight_parse"` (ARCHITECTURE.md §17), not as the business **Job**. A single `FlightSourceFile` has one-to-many `ProcessingRun`s over its lifetime — one per upload attempt and per reprocessing attempt (§17).
+
+The states below are the `task_type = "flight_parse"` stage machine — a finer-grained view specific to flight processing, stored as `ProcessingRun.stage`. They map onto the generic `ProcessingRun.status` from ARCHITECTURE.md §17 as follows: `UPLOADED` through `ANALYZING` all correspond to `status = RUNNING`; `READY` corresponds to `status = SUCCEEDED`; any `*_FAILED` stage corresponds to `status = FAILED`. Other task types (report generation, bulk import) do not use this stage machine — they use `status` alone, optionally with their own `stage` values.
+
+A flight ProcessingRun should move through explicit stages:
 
 ```text
 UPLOADED
@@ -88,7 +92,7 @@ NORMALIZATION_FAILED
 ANALYSIS_FAILED
 ```
 
-A failed source can be reprocessed with a newer parser version.
+A failed source can be reprocessed with a newer parser version, which creates a new ProcessingRun against the same `FlightSourceFile` (§17) — the source file is never re-uploaded to retry.
 
 ---
 
@@ -254,6 +258,13 @@ Persist:
 - calculation CRS where relevant
 - transformation/projection method
 
+### Decision: storage CRS, calculation CRS and geometry type
+
+- Geometry columns use the PostGIS `geometry` type (not `geography`) — see ARCHITECTURE.md §15 for the rationale.
+- Geometries are stored as received, in WGS84 (EPSG:4326), since that is the native CRS of KML/GPS sources. Parsers must not silently reproject on ingest.
+- Any calculation that needs planar accuracy (area, distance, buffers, coverage) first transforms the relevant geometry into a projected metric CRS selected per job: the UTM zone matching the field's centroid longitude (EPSG:326xx for northern hemisphere, EPSG:327xx for southern). This is computed automatically from the geometry, not configured manually per job.
+- The selected calculation CRS (EPSG code) is recorded in the resulting value's provenance record (§15) as `calculation_crs`, so results are reproducible.
+
 ---
 
 ## 11. Route Geometry
@@ -339,23 +350,30 @@ Quality warnings should not automatically invalidate a flight unless a minimum r
 
 ## 15. Provenance Model
 
-For important data, store provenance.
+This is the **canonical provenance schema** for the entire platform, referenced from ARCHITECTURE.md §14. There is exactly one provenance structure; it is not redefined elsewhere. It applies to any important derived, imported or user-entered value — flight data and beyond (e.g. quote line items, compliance results).
 
 Conceptual structure:
 
 ```text
 Provenance
-├── source_file_id
-├── source_format
-├── source_field
-├── source_value
-├── normalized_value
-├── normalized_unit
-├── derivation_type
-├── calculation_method
-├── parser_version
+├── source_file_id        (nullable — null when there is no backing file, e.g. USER_ENTERED)
+├── source_format          (e.g. "DJI_KML", "XAG_KML", "user_input"; nullable)
+├── source_field            (path/name of the field in the source, where applicable)
+├── source_value             (raw value as found in the source, where applicable)
+├── source_unit               (unit of source_value, where applicable)
+├── normalized_value          (the value actually stored and used, ALWAYS in canonical
+│                              internal units per §9 — never a presentation unit)
+├── normalized_unit            (canonical internal unit per §9, e.g. "m2", "s", "m/s")
+├── derivation_type             (SOURCE | CALCULATED | INFERRED | USER_ENTERED |
+│                                EXTERNAL_REFERENCE — see §8)
+├── calculation_method          (required if derivation_type is CALCULATED or INFERRED)
+├── calculation_version          (required if derivation_type is CALCULATED or INFERRED)
+├── calculation_crs               (required if the calculation was geometry-based; §10)
+├── parser_version                  (parser/software version that produced this row)
 └── created_at
 ```
+
+`normalized_value`/`normalized_unit` must always be canonical internal units (§9). Presentation units (e.g. hectares, formatted dates) are derived at render time from the normalized value and are never written back into a provenance record.
 
 This allows the system to answer:
 
@@ -385,18 +403,17 @@ This prevents the common model from becoming polluted with every vendor's propri
 
 ## 17. Reprocessing
 
-A source file may be processed again using a newer parser.
+A source file may be processed again using a newer parser. This creates a new **ProcessingRun** (§4; ARCHITECTURE.md §17) linked to the same, unchanged `FlightSourceFile` — reprocessing never creates a new source-file record.
 
 The original source remains unchanged.
 
-Each processing run should record:
+Each ProcessingRun must record the full field set defined in ARCHITECTURE.md §17 (`task_type`, `status`, `attempt`/`max_attempts`, `error`, timestamps, etc.), and for `task_type = "flight_parse"` specifically:
 - parser version
-- processing timestamp
-- status
+- current stage (§4)
 - errors/warnings
 - resulting normalized dataset version
 
-The system should be able to determine which parser version produced a displayed result.
+The currently displayed normalized flight is always produced by exactly one ProcessingRun; the system must be able to identify which one, and list prior ProcessingRuns for the same source file.
 
 ---
 
@@ -404,12 +421,14 @@ The system should be able to determine which parser version produced a displayed
 
 Uploading the exact same source file twice should not create unexplained duplicate flight records.
 
-The SHA-256 checksum should help detect identical files.
+The SHA-256 checksum is used to detect identical files. Duplicate handling is scoped **per Job**, since a Job is the ownership/isolation boundary for source files, not the organization as a whole.
 
-Duplicate handling should be explicit:
-- identify existing source
-- offer reuse/reprocess where appropriate
-- retain audit history
+### Decision: duplicate upload rule
+
+- **Same checksum uploaded again to the same Job:** the upload is rejected by default. The API returns a reference to the existing `FlightSourceFile` and the status of its latest `ProcessingRun`, instead of silently creating a duplicate. The operator may explicitly choose "reprocess" (creates a new ProcessingRun against the existing file, §17) or "force re-upload" (creates a new, separate `FlightSourceFile` with an explicit `duplicate_of_file_id` reference) if they genuinely intend to re-submit.
+- **Same checksum uploaded to a different Job (same organization):** the upload is allowed — this is a legitimate scenario (e.g. the same physical log intentionally attached to a related job) — but the API surfaces a non-blocking warning identifying the other Job(s) that already reference an identical file, and the relationship is recorded for audit purposes (§21 ARCHITECTURE.md).
+- **Same checksum across different organizations:** not treated as a duplicate at all; tenant isolation applies as normal, and organizations must not learn of each other's files via checksum collision (SECURITY.md §5).
+- Reprocessing an existing `FlightSourceFile` with a newer parser version always creates a new `ProcessingRun`; it never creates a new `FlightSourceFile` (§17).
 
 ---
 
