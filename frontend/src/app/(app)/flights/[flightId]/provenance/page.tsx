@@ -1,17 +1,7 @@
 import Link from "next/link";
 import { backendFetch } from "@/lib/backend";
-
-interface ProvenanceEntry {
-  field_name: string;
-  derivation_type: string;
-  source_field: string | null;
-  source_value: string | null;
-  normalized_value: string | null;
-  normalized_unit: string | null;
-  calculation_method: string | null;
-  calculation_crs: string | null;
-  parser_version: string | null;
-}
+import { DerivationBadge } from "@/components/DataValue";
+import type { ProvenanceEntry } from "@/lib/types";
 
 // FLIGHT_DATA_SPEC.md §15: "Where did this number come from?" - every
 // important displayed value must be traceable to this page.
@@ -45,15 +35,7 @@ export default async function FlightProvenancePage({
               <tr key={i}>
                 <td className="px-4 py-2 font-medium text-gray-900">{e.field_name}</td>
                 <td className="px-4 py-2">
-                  <span
-                    className={
-                      e.derivation_type === "calculated"
-                        ? "rounded bg-green-50 px-1.5 py-0.5 text-xs text-green-700"
-                        : "rounded bg-blue-50 px-1.5 py-0.5 text-xs text-blue-700"
-                    }
-                  >
-                    {e.derivation_type}
-                  </span>
+                  <DerivationBadge type={e.derivation_type} />
                 </td>
                 <td className="px-4 py-2 text-gray-700">
                   {e.normalized_value ?? e.source_value ?? "-"}

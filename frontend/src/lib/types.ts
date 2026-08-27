@@ -101,6 +101,24 @@ export interface JobFlightSourceSummary {
   flight_id: string | null;
 }
 
+export type DerivationType = "source" | "calculated" | "inferred" | "user_entered" | "external_reference";
+
+export interface ProvenanceEntry {
+  field_name: string;
+  derivation_type: DerivationType;
+  source_format: string | null;
+  source_field: string | null;
+  source_value: string | null;
+  source_unit: string | null;
+  normalized_value: string | null;
+  normalized_unit: string | null;
+  calculation_method: string | null;
+  calculation_version: number | null;
+  calculation_crs: string | null;
+  parser_version: string | null;
+  created_at: string;
+}
+
 export interface Me {
   user_id: string;
   email: string;
