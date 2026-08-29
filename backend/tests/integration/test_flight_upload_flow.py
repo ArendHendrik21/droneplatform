@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.flights.ingestion import service as ingestion_service
-from app.flights.ingestion.models import FlightSourceFile
+from app.flights.ingestion.models import FlightSourceFile, SourceFormat
 from app.flights.normalization import linking
 from app.flights.normalization.models import Flight, FlightTrackPoint, FlightValueProvenance
 from app.jobs.models import Job
@@ -84,6 +84,11 @@ async def test_full_dji_upload_and_processing_flow(
     assert flight.result_dataset_version == 1
     assert flight.processing_run_id == run.id
     assert flight.field_area_m2 is not None  # field boundary was present in the fixture
+
+    # FlightSourceFile.source_format starts UNKNOWN at upload time and must be
+    # updated to the actually-detected format once parsing succeeds.
+    await db_session.refresh(source_file)
+    assert source_file.source_format == SourceFormat.DJI_KML
 
     provenance_rows = (
         await db_session.execute(

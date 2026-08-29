@@ -135,13 +135,20 @@ async def _run_primary_parse(
     job_id: uuid.UUID, source_file_id: uuid.UUID, filename: str, raw_content: bytes,
 ) -> None:
     try:
-        _source_format, parsed = parse_flight_source(filename, raw_content)
+        detected_source_format, parsed = parse_flight_source(filename, raw_content)
     except ParserError as exc:
         # Malformed/unsupported input is not transient - retrying will not help.
         await _fail(organization_id, run_id, FlightProcessingStage.PARSE_FAILED, str(exc))
         return
 
     async with tenant_session(organization_id) as session:
+        # FlightSourceFile.source_format starts as UNKNOWN at upload time
+        # (the real format is only known once detection/parsing succeeds) -
+        # update it now so it reflects the actually-detected format
+        # (e.g. dji_kml, dji_kmz, xag_kml, xag_kmz) rather than staying
+        # UNKNOWN forever.
+        source_file = await session.get(FlightSourceFile, source_file_id)
+        source_file.source_format = detected_source_format
         await processing_service.mark_stage(session, run_id, FlightProcessingStage.NORMALIZING)
         await processing_service.mark_stage(session, run_id, FlightProcessingStage.ANALYZING)
 
@@ -302,6 +309,10 @@ async def _run_enrichment_parse(
         return
 
     async with tenant_session(organization_id) as session:
+        # See the identical comment in _run_primary_parse - same rationale
+        # applies to enrichment files (e.g. dji_xlsx).
+        source_file = await session.get(FlightSourceFile, source_file_id)
+        source_file.source_format = source_format
         await processing_service.mark_stage(session, run_id, FlightProcessingStage.MATCHING)
 
     manufacturer_key = _ENRICHMENT_MANUFACTURER_KEY.get(source_format, source_format.value)

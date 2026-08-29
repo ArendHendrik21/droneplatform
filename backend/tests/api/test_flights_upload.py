@@ -177,6 +177,30 @@ async def test_duplicate_upload_to_a_different_job_warns_but_succeeds(
     assert warning["other_job_ids"] == [job_a_id]
 
 
+async def test_flight_sources_reflect_detected_source_format_after_processing(
+    api_client: httpx.AsyncClient, mint_token, make_org_member, dji_sample_kml_bytes: bytes
+) -> None:
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    job_id = await _create_job(api_client, headers)
+
+    upload = await api_client.post(
+        "/api/v1/flights/upload",
+        data={"job_id": job_id},
+        files=_upload_files("mission.kml", dji_sample_kml_bytes, "application/vnd.google-earth.kml+xml"),
+        headers=headers,
+    )
+    run_id = upload.json()["processing_run"]["id"]
+
+    sources_before = await api_client.get(f"/api/v1/jobs/{job_id}/flight-sources", headers=headers)
+    assert sources_before.json()[0]["source_format"] == "unknown"
+
+    await _run_flight_parse(uuid.UUID(run_id), member["org_id"])
+
+    sources_after = await api_client.get(f"/api/v1/jobs/{job_id}/flight-sources", headers=headers)
+    assert sources_after.json()[0]["source_format"] == "dji_kml"
+
+
 async def test_processing_run_not_found_returns_404(
     api_client: httpx.AsyncClient, mint_token, make_org_member
 ) -> None:
