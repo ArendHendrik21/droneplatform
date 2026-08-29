@@ -2,10 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
-import type { FlightDetail, FlightSourceLink } from "@/lib/types";
+import type { FlightSourceLink, JobFlightSummary } from "@/lib/types";
 import AttachRowForm, { type FlightOption } from "./AttachRowForm";
 
-function describeFlight(flight: FlightDetail): string {
+function describeFlight(flight: JobFlightSummary): string {
   const aircraft = [flight.aircraft_manufacturer, flight.aircraft_model].filter(Boolean).join(" ");
   const when = flight.started_at ? new Date(flight.started_at).toLocaleString() : "date unknown";
   return `${aircraft || "Unknown aircraft"} - ${when}`;
@@ -64,7 +64,7 @@ export default async function ResolveSourceRowsPage({
                 row.match_status === "ambiguous" && row.match_candidate_flight_ids
                   ? row.match_candidate_flight_ids
                       .map((id) => flightById.get(id))
-                      .filter((f): f is FlightDetail => Boolean(f))
+                      .filter((f): f is JobFlightSummary => Boolean(f))
                       .map((f) => ({ id: f.id, label: describeFlight(f) }))
                   : allOptions;
 

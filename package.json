@@ -1,0 +1,14 @@
+{
+  "name": "drone-platform-tooling",
+  "private": true,
+  "description": "Root-level tooling only (Supabase CLI for local Auth) - the application code lives in backend/ and frontend/, each with their own package/dependency manifest. See README.md 'Local Supabase Auth' for what this is for.",
+  "scripts": {
+    "supabase": "supabase",
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:status": "supabase status"
+  },
+  "devDependencies": {
+    "supabase": "2.116.0"
+  }
+}

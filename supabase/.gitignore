@@ -1,0 +1,13 @@
+# Supabase
+.branches
+.temp
+
+# Local-only ES256 signing key (SECURITY.md §7) - generated once per developer
+# via `npx supabase gen signing-key ES256`, never committed. See README.md
+# "Local Supabase Auth".
+signing_keys.json
+
+# dotenvx
+.env.keys
+.env.local
+.env.*.local

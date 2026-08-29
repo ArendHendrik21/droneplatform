@@ -90,6 +90,85 @@ npm install
 npm run dev
 ```
 
+## Local Supabase Auth (real authenticated browser testing)
+
+Steps 1-6 above are enough for backend/frontend development and the automated
+test suites (which mock authentication independently). To actually log in
+through the real frontend and exercise the full authenticated flow in a
+browser, you need a real Supabase Auth instance to authenticate against - by
+default `.env.example`/`.env` point at `http://127.0.0.1:54321`, the local
+Supabase stack below, not a real hosted project.
+
+This runs Supabase's official local development stack (`supabase start`) for
+**Auth only** - its own bundled Postgres is Auth's private internal user
+store, never touched by this platform's own migrations or queries; this
+platform's system of record stays `docker-compose.yml`'s own `postgres`
+service, completely unrelated. See
+`docs/adr/0003-local-supabase-auth.md` for the full reasoning and alternatives
+considered.
+
+### 1. Install the CLI and start the stack
+
+```bash
+npm install               # from the repo root - installs the Supabase CLI
+                           # (pinned in the root package.json) as a local
+                           # devDependency, not a global install
+npx supabase gen signing-key --algorithm ES256 --append
+                           # generates supabase/signing_keys.json (gitignored,
+                           # never commit it - SECURITY.md §7). Requires an
+                           # empty `[]` file to already exist the very first
+                           # time: `echo [] > supabase/signing_keys.json`
+npx supabase start
+```
+
+The first run downloads several Docker images and can take a few minutes.
+`supabase start` prints `API_URL`, `ANON_KEY` and `SERVICE_ROLE_KEY` when it
+finishes (re-print them any time with `npx supabase status`).
+
+### 2. Configure the backend and frontend to use it
+
+`backend/.env.example` already defaults `SUPABASE_URL` /
+`SUPABASE_JWKS_URL` to the local stack (`http://127.0.0.1:54321`, with
+`/auth/v1/.well-known/jwks.json` appended for the JWKS URL) - no change
+needed if your `backend/.env` was copied from the current example.
+
+`frontend/.env.local` needs the real, locally-generated values (unique per
+developer's signing key, so there is no fixed value to ship in the example
+file):
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<ANON_KEY from `npx supabase status`>
+```
+
+### 3. Create a test user and organization
+
+```bash
+# Sign up a real local user via Supabase Auth's own REST API (this creates a
+# real session; email confirmation is disabled in supabase/config.toml for
+# local dev, so this works immediately with no inbox to check):
+curl -X POST http://127.0.0.1:54321/auth/v1/signup \
+  -H "apikey: <ANON_KEY>" -H "Content-Type: application/json" \
+  -d '{"email":"operator@example.com","password":"testpassword123"}'
+# The response's user.id is the Supabase user id (JWT `sub`) - use it below:
+
+cd backend
+uv run python scripts/seed_dev_org.py --user-id <that id> --email operator@example.com
+```
+
+Now sign in at `http://localhost:3000/login` with that email/password.
+
+### Stopping / resetting
+
+```bash
+npx supabase stop          # stops the containers, keeps local data
+npx supabase stop --no-backup  # also wipes the local Auth user store
+```
+
+`docker-compose.yml`'s own services (Postgres/Redis/MinIO) are managed
+separately via `docker compose down`, as before - stopping Supabase never
+affects this platform's own data.
+
 ## Tests and quality checks
 
 ```bash
@@ -101,6 +180,8 @@ uv run pytest              # unit tests always run; integration tests auto-skip
 cd frontend
 npm run lint
 npm run typecheck
+npm run test               # Vitest + React Testing Library - component/unit
+                            # tests only, no live backend or browser needed
 npm run build
 ```
 

@@ -41,6 +41,7 @@ from app.flights.parsers.registry import is_xlsx, parse_enrichment_source, parse
 from app.geospatial.coverage import analyze_coverage
 from app.processing import service as processing_service
 from app.processing.models import FlightProcessingStage, ProcessingRunStatus
+from app.shared.db import engine as shared_engine
 from app.shared.db import tenant_session
 from app.shared.storage import StorageService
 from app.worker import celery_app
@@ -50,10 +51,36 @@ logger = structlog.get_logger(__name__)
 _ENRICHMENT_MANUFACTURER_KEY = {SourceFormat.DJI_XLSX: "dji_xlsx"}
 
 
+async def _run_flight_parse_and_release_pool(run_id: uuid.UUID, organization_id: uuid.UUID) -> None:
+    """Wraps _run_flight_parse with engine disposal in the same event loop.
+
+    app.shared.db.engine is a module-level singleton that outlives any single
+    task. Each Celery task invocation gets its own asyncio.run() (below) - a
+    fresh event loop, run to completion, then closed - but the engine's
+    connection pool is shared across every task the worker process ever
+    handles. A connection opened under one task's loop is unusable once that
+    loop closes: the pool has no way to know this and will try to reuse or
+    gracefully close it on the very next task, which fails with a confusing
+    "Event loop is closed" / "'NoneType' object has no attribute 'send'"
+    error - not a transient fluke, but a guaranteed failure on every task
+    after the first for the life of the worker process. This is exactly the
+    problem tests/conftest.py's _dispose_shared_db_engine_after_test fixture
+    already documents and works around for pytest's per-test event loops;
+    disposing here applies the identical fix to the real worker, which has
+    no equivalent per-task teardown hook of its own.
+    """
+    try:
+        await _run_flight_parse(run_id, organization_id)
+    finally:
+        await shared_engine.dispose()
+
+
 @celery_app.task(name="flights.parse", bind=True, max_retries=2, default_retry_delay=30)
 def flight_parse_task(self, processing_run_id: str, organization_id: str) -> None:
     try:
-        asyncio.run(_run_flight_parse(uuid.UUID(processing_run_id), uuid.UUID(organization_id)))
+        asyncio.run(
+            _run_flight_parse_and_release_pool(uuid.UUID(processing_run_id), uuid.UUID(organization_id))
+        )
     except _RetryableError as exc:
         raise self.retry(exc=exc.__cause__ or exc) from exc
 

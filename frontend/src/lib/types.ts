@@ -129,6 +129,18 @@ export interface FlightSourceLink {
   raw_row_data: Record<string, string> | null;
 }
 
+// GET /jobs/{job_id}/flights - the aggregate Job-page endpoint. Deliberately
+// narrower than FlightDetail (only what the Job page renders); source_files
+// reuses the same FlightSourceSummary shape as FlightDetail.source_files.
+export interface JobFlightSummary {
+  id: string;
+  aircraft_manufacturer: string | null;
+  aircraft_model: string | null;
+  started_at: string | null;
+  result_dataset_version: number;
+  source_files: FlightSourceSummary[];
+}
+
 export interface JobFlightSourceSummary {
   source_file_id: string;
   original_filename: string;

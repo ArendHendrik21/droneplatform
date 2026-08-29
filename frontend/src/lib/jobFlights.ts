@@ -1,26 +1,20 @@
 import "server-only";
 import { backendFetch } from "@/lib/backend";
-import type { FlightDetail, JobFlightSourceSummary } from "@/lib/types";
+import type { JobFlightSourceSummary, JobFlightSummary } from "@/lib/types";
 
-// There is no single "flights in this job" backend endpoint - a Flight can be
-// produced by a primary (KML) source file and enriched by others (ADR 0002),
-// so the job-level flight-sources list only carries a flight_id on the entry
-// for each flight's primary file. This composes the full picture from
-// existing endpoints (GET /jobs/{id}/flight-sources + GET /flights/{id} per
-// distinct flight) rather than adding a new backend endpoint for it.
+// Backed by GET /jobs/{id}/flights, the aggregate endpoint that returns every
+// Flight in a job together with its own source files in one backend call
+// (see that endpoint's docstring in backend/app/api/v1/jobs.py for why it
+// exists - it replaces an earlier version of this helper that fetched each
+// flight individually via GET /flights/{id}, one request per flight).
 export async function listJobFlights(jobId: string): Promise<{
   flightSources: JobFlightSourceSummary[];
-  flights: FlightDetail[];
+  flights: JobFlightSummary[];
 }> {
-  const flightSources = await backendFetch<JobFlightSourceSummary[]>(
-    `/api/v1/jobs/${jobId}/flight-sources`
-  );
-
-  const flightIds = [...new Set(flightSources.map((fs) => fs.flight_id).filter((id): id is string => Boolean(id)))];
-
-  const flights = await Promise.all(
-    flightIds.map((id) => backendFetch<FlightDetail>(`/api/v1/flights/${id}`))
-  );
+  const [flightSources, flights] = await Promise.all([
+    backendFetch<JobFlightSourceSummary[]>(`/api/v1/jobs/${jobId}/flight-sources`),
+    backendFetch<JobFlightSummary[]>(`/api/v1/jobs/${jobId}/flights`),
+  ]);
 
   return { flightSources, flights };
 }

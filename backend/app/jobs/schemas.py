@@ -1,7 +1,9 @@
 import uuid
+from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from app.flights.schemas import FlightSourceSummary
 from app.jobs.models import JobStatus
 
 
@@ -32,3 +34,22 @@ class JobFlightSourceSummary(BaseModel):
     flight_id: uuid.UUID | None
     enrichment_row_count: int = 0
     unresolved_row_count: int = 0
+
+
+class JobFlightSummary(BaseModel):
+    """One row of GET /jobs/{job_id}/flights - the aggregate endpoint behind
+    the Job page's flight list (see that endpoint's docstring for why it
+    exists). Deliberately narrow: only what the Job page actually renders,
+    not the full FlightDetailResponse - source_files reuses the same
+    FlightSourceSummary shape FlightDetailResponse already uses (ADR 0002),
+    not a third source-file shape.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    aircraft_manufacturer: str | None
+    aircraft_model: str | None
+    started_at: datetime | None
+    result_dataset_version: int
+    source_files: list[FlightSourceSummary]

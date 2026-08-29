@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { FeatureCollection } from "geojson";
+import { computeBounds } from "@/lib/mapBounds";
 
 const LAYER_STYLE: Record<string, { line?: object; fill?: object }> = {
   field_boundary: {
@@ -70,25 +71,8 @@ export default function FlightMap({ geojson }: { geojson: FeatureCollection }) {
         }
       }
 
-      const bounds = new maplibregl.LngLatBounds();
-      let hasCoords = false;
-      for (const feature of geojson.features) {
-        const geom = feature.geometry;
-        if (!geom) continue;
-        const coordsArrays: number[][][] =
-          geom.type === "MultiLineString" || geom.type === "MultiPolygon"
-            ? (geom.coordinates as number[][][][]).flat()
-            : geom.type === "LineString" || geom.type === "Polygon"
-              ? (geom.coordinates as number[][][])
-              : [];
-        for (const ring of coordsArrays) {
-          for (const coord of ring) {
-            bounds.extend(coord as [number, number]);
-            hasCoords = true;
-          }
-        }
-      }
-      if (hasCoords) {
+      const bounds = computeBounds(geojson);
+      if (bounds) {
         map.fitBounds(bounds, { padding: 40, animate: false });
       }
     });
