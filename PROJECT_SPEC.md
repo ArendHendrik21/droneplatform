@@ -219,6 +219,7 @@ The platform must accept supported drone source files.
 Initial target:
 - DJI KML/KMZ and related exported flight/task data where available
 - XAG KML/KMZ and related exported data where available
+- DJI Excel task-data reports as an optional enrichment upload, attached to the matching flight rather than creating a separate one (FLIGHT_DATA_SPEC.md §2a)
 
 The system must preserve the original source file.
 

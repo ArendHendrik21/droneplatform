@@ -168,9 +168,9 @@ Do not resolve arbitrary external URLs while parsing uploaded KML.
 
 ---
 
-## 10. ZIP/KMZ Security
+## 10. ZIP/KMZ/XLSX Security
 
-KMZ and ZIP files are untrusted archives.
+KMZ, XLSX and ZIP files are untrusted archives. XLSX (an OOXML spreadsheet) is a ZIP container like KMZ and is not distinguishable from it by content alone — the same category of guard applies before any XLSX library opens it, plus an explicit rejection of any workbook carrying a VBA project (docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md decision 4).
 
 Protect against:
 - path traversal (`../`)
@@ -380,10 +380,14 @@ The platform targets EU-based agricultural drone operators and stores personal d
 
 - Only collect the personal data actually needed to deliver and administer the service (customer contact name/email/phone, operator user accounts). Do not add speculative "might be useful later" personal fields.
 
+### Source-reported pilot identity
+
+A drone source file may report the pilot/operator's name (e.g. the DJI Excel enrichment format's `Pliot Name` column — FLIGHT_DATA_SPEC.md §2a, §7). This is personal data about a natural person, stored on the normalized `Flight.pilot_name` and in its `FlightValueProvenance.source_value`, under the same regime as customer contacts below. It is exposed only through the internal/operator-facing flight API, protected by the same organization/RLS isolation as the rest of the flight; the customer-facing structured export (`GET /flights/{id}/export`) omits it entirely by design, not merely by nulling it. See docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md decision 5.
+
 ### Data subject rights
 
 - **Access/export:** the backend must be able to produce a structured export of all personal data held about a given customer contact or user, across customers, jobs, documents and invoices they appear in.
-- **Erasure:** on a valid erasure request, personal identifiers are removed or anonymized in records that are not subject to a longer legal retention requirement (below). Where a record must be retained (e.g. an invoice under tax law, or an audit log entry per §14), the personal identifier is anonymized/pseudonymized in place rather than the record being deleted — the record's non-personal business content (amounts, dates, job reference) is preserved.
+- **Erasure:** on a valid erasure request, personal identifiers are removed or anonymized in records that are not subject to a longer legal retention requirement (below). Where a record must be retained (e.g. an invoice under tax law, or an audit log entry per §14), the personal identifier is anonymized/pseudonymized in place rather than the record being deleted — the record's non-personal business content (amounts, dates, job reference) is preserved. A `Flight.pilot_name` erasure request follows the same in-place-anonymization pattern (set to `NULL`, plus anonymizing the corresponding `FlightValueProvenance.source_value`) rather than deleting the Flight row, since the row's operational content (coverage, route, timing) has independent retention value.
 - **Rectification:** customers/users must be able to have inaccurate personal data corrected through normal record editing; no special mechanism beyond standard update authorization is required.
 
 ### Retention periods (defaults — confirm against the operator's actual jurisdiction before production launch)

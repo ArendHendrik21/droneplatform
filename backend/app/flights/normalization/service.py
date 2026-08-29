@@ -5,13 +5,18 @@ common flight model - individual parsers never populate ORM objects directly.
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.flights.normalization.models import DerivationType
-from app.flights.parsers.base import ParsedFlightData, TrackPoint
+from app.flights.parsers.base import EnrichmentRow, ParsedFlightData, TrackPoint
 from app.geospatial.coverage import CoverageResult
 
 NORMALIZATION_ALGORITHM_VERSION = 1
+
+# How far a source-reported Excel duration may differ from the KML-calculated
+# duration before it's worth a quality warning (ADR 0002 decision 3) - not a
+# hard validation failure, just a discrepancy worth surfacing to the operator.
+DURATION_MISMATCH_TOLERANCE_SECONDS = 5.0
 
 
 @dataclass(slots=True)
@@ -142,6 +147,7 @@ def normalize_flight(
         "aircraft_manufacturer": parsed.aircraft_manufacturer,
         "aircraft_model": parsed.aircraft_model,
         "aircraft_identifier": parsed.aircraft_identifier,
+        "pilot_name": parsed.pilot_name,
         "started_at": parsed.started_at,
         "ended_at": parsed.ended_at,
         "duration_seconds": duration_seconds,
@@ -172,6 +178,99 @@ def normalize_flight(
         quality_warnings=warnings,
         track_points=parsed.track_points,
     )
+
+
+@dataclass(slots=True)
+class EnrichmentMergeResult:
+    field_updates: dict = field(default_factory=dict)
+    provenance_records: list[ProvenanceRecordData] = field(default_factory=list)
+    quality_warnings: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class CurrentFlightState:
+    """The subset of an existing Flight's fields an enrichment merge needs to
+    read before deciding what to fill (ADR 0002 decision 3: fill gaps, never
+    overwrite a value the primary source already established).
+    """
+
+    pilot_name: str | None
+    task_type: str | None
+    started_at: object | None
+    ended_at: object | None
+    duration_seconds: float | None
+    source_specific_data: dict | None
+
+
+def merge_enrichment_row(
+    row: EnrichmentRow,
+    current: CurrentFlightState,
+    *,
+    source_file_id: uuid.UUID,
+    source_format: str,
+    manufacturer_key: str,
+) -> EnrichmentMergeResult:
+    """Build the field updates/provenance for merging one matched enrichment
+    row into an existing Flight. Never overwrites a field the primary source
+    already set (ADR 0002 decision 3) - only fills a currently-None gap, or
+    (for fields with no primary-source equivalent at all, like battery serial
+    number) writes into source_specific_data, namespaced separately from the
+    primary source's own namespace so the two are never confused.
+    """
+    result = EnrichmentMergeResult()
+
+    def source_prov(field_name: str, source_field_name: str, source_value: str) -> None:
+        result.provenance_records.append(
+            ProvenanceRecordData(
+                field_name=field_name,
+                derivation_type=DerivationType.SOURCE,
+                source_file_id=source_file_id,
+                source_format=source_format,
+                source_field=source_field_name,
+                source_value=source_value,
+                normalized_value=source_value,
+            )
+        )
+
+    if current.pilot_name is None and row.pilot_name:
+        result.field_updates["pilot_name"] = row.pilot_name
+        source_prov("pilot_name", "Pliot Name", row.pilot_name)
+
+    if current.task_type is None and row.task_type:
+        result.field_updates["task_type"] = row.task_type
+        source_prov("task_type", "Task Type", row.task_type)
+
+    if current.started_at is None and row.started_at is not None:
+        result.field_updates["started_at"] = row.started_at
+        source_prov("started_at", "Flight time", str(row.started_at))
+
+    if current.ended_at is None and row.ended_at is not None:
+        result.field_updates["ended_at"] = row.ended_at
+        source_prov("ended_at", "Flight time", str(row.ended_at))
+
+    enrichment_data = dict((current.source_specific_data or {}).get(manufacturer_key, {}))
+    if row.battery_serial_number:
+        enrichment_data["Battery SN"] = row.battery_serial_number
+    if row.aircraft_nickname:
+        enrichment_data["Aircraft name"] = row.aircraft_nickname
+    if enrichment_data:
+        merged_specific = dict(current.source_specific_data or {})
+        merged_specific[manufacturer_key] = enrichment_data
+        result.field_updates["source_specific_data"] = merged_specific
+
+    if (
+        current.duration_seconds is not None
+        and row.duration_seconds is not None
+        and abs(current.duration_seconds - row.duration_seconds) > DURATION_MISMATCH_TOLERANCE_SECONDS
+    ):
+        result.quality_warnings.append(
+            f"duration_mismatch_between_kml_and_excel: kml={current.duration_seconds}s "
+            f"excel={row.duration_seconds}s"
+        )
+
+    result.quality_warnings.extend(f"excel_row_{row.row_index}:{w}" for w in row.warnings)
+
+    return result
 
 
 def _to_ewkt(geometry) -> str | None:

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.flights.ingestion import service as ingestion_service
 from app.flights.ingestion.models import FlightSourceFile
+from app.flights.normalization import linking
 from app.flights.normalization.models import Flight, FlightTrackPoint, FlightValueProvenance
 from app.jobs.models import Job
 from app.processing import service as processing_service
@@ -75,9 +76,10 @@ async def test_full_dji_upload_and_processing_flow(
     assert completed_run.stage == FlightProcessingStage.READY
     assert completed_run.parser_version == "1"
 
-    flight = (
-        await db_session.execute(select(Flight).where(Flight.source_file_id == source_file.id))
-    ).scalar_one()
+    flight_id = await linking.get_flight_id_for_primary_source_file(
+        db_session, source_file_id=source_file.id
+    )
+    flight = await db_session.get(Flight, flight_id)
     assert flight.aircraft_manufacturer == "DJI"
     assert flight.result_dataset_version == 1
     assert flight.processing_run_id == run.id
@@ -152,9 +154,10 @@ async def test_reprocessing_replaces_track_points_and_provenance_rather_than_dup
     await _run_flight_parse(second_run.id, org_id)
 
     await scoped(db_session, organization_id=org_id, user_id=user_id)
-    flight = (
-        await db_session.execute(select(Flight).where(Flight.source_file_id == source_file.id))
-    ).scalar_one()
+    flight_id = await linking.get_flight_id_for_primary_source_file(
+        db_session, source_file_id=source_file.id
+    )
+    flight = await db_session.get(Flight, flight_id)
     assert flight.result_dataset_version == 2
     assert flight.processing_run_id == second_run.id
 

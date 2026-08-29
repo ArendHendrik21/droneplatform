@@ -17,3 +17,7 @@ class XAGParser(GenericKmlFlightParser):
     swath_width_keys = ("SprayWidth", "Width", "OperationWidth")
     product_keys = ("Product", "Material", "SprayMaterial")
     volume_keys = ("Volume", "SprayVolume", "TotalVolume")
+    # No XAG pilot-name field is documented or fixture-backed anywhere in the
+    # research; these are speculative-but-harmless tolerant candidates in the
+    # same spirit as the other key lists here, never assumed present.
+    pilot_name_keys = ("PilotName", "Pilot_Name", "OperatorName")

@@ -13,7 +13,12 @@ avoids depending on import order across unrelated features.
 from app.audit.models import AuditLogEntry  # noqa: F401
 from app.customers.models import Customer  # noqa: F401
 from app.flights.ingestion.models import FlightSourceFile  # noqa: F401
-from app.flights.normalization.models import Flight, FlightTrackPoint, FlightValueProvenance  # noqa: F401
+from app.flights.normalization.models import (  # noqa: F401
+    Flight,
+    FlightSourceLink,
+    FlightTrackPoint,
+    FlightValueProvenance,
+)
 from app.jobs.models import Job  # noqa: F401
 from app.organizations.models import Organization  # noqa: F401
 from app.processing.models import ProcessingRun  # noqa: F401

@@ -21,6 +21,7 @@ from app.flights.parsers.kml_common import (
     to_multipolygon,
 )
 from app.flights.parsers.security import safe_parse_kml
+from app.flights.parsers.text_utils import parse_numeric_with_optional_unit, sanitize_source_string
 
 
 def _first_present(data: dict[str, str], keys: tuple[str, ...]) -> tuple[str, str] | None:
@@ -44,6 +45,11 @@ class GenericKmlFlightParser(FlightParser):
     swath_width_keys: tuple[str, ...] = ()
     product_keys: tuple[str, ...] = ()
     volume_keys: tuple[str, ...] = ()
+    # Source-reported pilot name (ADR 0002 decision 5) - no candidate key here
+    # is verified against a real DJI/XAG KML (see the ADR's "explicitly
+    # deferred" section), so this is purely best-effort and never assumed
+    # present.
+    pilot_name_keys: tuple[str, ...] = ()
 
     def detect(self, filename: str, content: bytes) -> bool:
         lowered = filename.lower()
@@ -76,7 +82,10 @@ class GenericKmlFlightParser(FlightParser):
             boundary_polygons.extend(extract_polygons(placemark))
             all_timestamps.extend(extract_track_timestamps(placemark))
             all_track_points.extend(extract_track_points(placemark))
-            extended.update(extract_extended_data(placemark))
+            for key, value in extract_extended_data(placemark).items():
+                cleaned = sanitize_source_string(value)
+                if cleaned is not None:
+                    extended[key] = cleaned
 
         # extract_track_points numbers each placemark's points from 0 - a
         # flight's full track spans potentially multiple placemarks, so
@@ -117,11 +126,19 @@ class GenericKmlFlightParser(FlightParser):
                 ExtractedValue(field_name="aircraft_identifier", source_field=key, source_value=value)
             )
 
+        pilot_name = None
+        if found := _first_present(extended, self.pilot_name_keys):
+            key, value = found
+            pilot_name = value
+            extracted_values.append(
+                ExtractedValue(field_name="pilot_name", source_field=key, source_value=value)
+            )
+
         swath_width_m = None
         if found := _first_present(extended, self.swath_width_keys):
             key, value = found
             try:
-                swath_width_m = float(value)
+                swath_width_m = parse_numeric_with_optional_unit(value)
                 extracted_values.append(
                     ExtractedValue(
                         field_name="swath_width_m", source_field=key, source_value=value, source_unit="m"
@@ -144,7 +161,7 @@ class GenericKmlFlightParser(FlightParser):
         if found := _first_present(extended, self.volume_keys):
             key, value = found
             try:
-                application_volume_liters = float(value)
+                application_volume_liters = parse_numeric_with_optional_unit(value)
                 extracted_values.append(
                     ExtractedValue(
                         field_name="application_volume_liters",
@@ -164,6 +181,7 @@ class GenericKmlFlightParser(FlightParser):
             aircraft_manufacturer=self.manufacturer_name,
             aircraft_model=aircraft_model,
             aircraft_identifier=aircraft_identifier,
+            pilot_name=pilot_name,
             started_at=started_at,
             ended_at=ended_at,
             route_geometry=route_geometry,

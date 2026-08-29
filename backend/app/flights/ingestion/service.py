@@ -11,9 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.flights.ingestion.models import FlightSourceFile
 
 MAX_UPLOAD_SIZE_BYTES = 200 * 1024 * 1024
-ALLOWED_EXTENSIONS = (".kml", ".kmz")
+ALLOWED_EXTENSIONS = (".kml", ".kmz", ".xlsx")
 _KML_MAGIC_PREFIXES = (b"<?xml", b"<kml")
-_KMZ_MAGIC_PREFIXES = (b"PK\x03\x04", b"PK\x05\x06")
+# XLSX is also a ZIP container and is not distinguishable from KMZ by its
+# first bytes alone - both start with the same local-file-header signature.
+# Routing between the two untrusted-ZIP formats is by extension; this magic
+# check is defense-in-depth confirming the body really is a ZIP, not proof of
+# which ZIP-based format it is (ADR 0002 decision 4).
+_ZIP_MAGIC_PREFIXES = (b"PK\x03\x04", b"PK\x05\x06")
 
 
 class UploadValidationError(Exception):
@@ -33,8 +38,16 @@ def validate_upload(*, filename: str, size_bytes: int, content_head: bytes) -> N
     # Content sniff, independent of the claimed extension/MIME type.
     stripped = content_head.lstrip()
     looks_like_kml = any(stripped.startswith(prefix) for prefix in _KML_MAGIC_PREFIXES)
-    looks_like_kmz = content_head[:4] in _KMZ_MAGIC_PREFIXES
-    if not (looks_like_kml or looks_like_kmz):
+    looks_like_zip = content_head[:4] in _ZIP_MAGIC_PREFIXES
+
+    if lowered.endswith(".xlsx"):
+        if not looks_like_zip:
+            raise UploadValidationError(
+                "File content does not match an XLSX (ZIP) signature - refusing to trust the extension alone"
+            )
+        return
+
+    if not (looks_like_kml or looks_like_zip):
         raise UploadValidationError(
             "File content does not match a KML or KMZ signature - refusing to trust the extension alone"
         )
@@ -70,4 +83,6 @@ def guess_content_type(filename: str) -> str:
     lowered = filename.lower()
     if lowered.endswith(".kmz"):
         return "application/vnd.google-earth.kmz"
+    if lowered.endswith(".xlsx"):
+        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     return "application/vnd.google-earth.kml+xml"

@@ -21,9 +21,21 @@ from app.auth.context import RequestContext
 from app.auth.dependencies import get_request_context
 from app.flights.ingestion import service as ingestion_service
 from app.flights.ingestion.models import FlightSourceFile
-from app.flights.normalization.models import Flight, FlightValueProvenance
+from app.flights.normalization import linking
+from app.flights.normalization.models import (
+    Flight,
+    FlightSourceLink,
+    FlightSourceMatchStatus,
+    FlightSourceRole,
+    FlightValueProvenance,
+)
+from app.flights.normalization.service import CurrentFlightState, merge_enrichment_row
+from app.flights.parsers.base import EnrichmentRow
 from app.flights.schemas import (
+    AttachEnrichmentRowRequest,
     FlightDetailResponse,
+    FlightSourceLinkResponse,
+    FlightSourceSummary,
     FlightUploadResponse,
     ProcessingRunResponse,
     ProvenanceEntryResponse,
@@ -173,16 +185,32 @@ async def get_flight_detail(
     session: AsyncSession = Depends(get_db_session),
 ) -> FlightDetailResponse:
     flight = await _get_flight_or_404(session, flight_id)
+    links = await linking.list_links_for_flight(session, flight_id=flight_id)
+    source_files: list[FlightSourceSummary] = []
+    for link in links:
+        source_file = await session.get(FlightSourceFile, link.source_file_id)
+        source_files.append(
+            FlightSourceSummary(
+                source_file_id=link.source_file_id,
+                original_filename=source_file.original_filename if source_file else "",
+                role=link.role,
+                source_row_index=link.source_row_index,
+                match_status=link.match_status,
+                match_method=link.match_method,
+            )
+        )
+
     return FlightDetailResponse(
         id=flight.id,
         job_id=flight.job_id,
-        source_file_id=flight.source_file_id,
         source_format=flight.source_format,
         parser_version=flight.parser_version,
         result_dataset_version=flight.result_dataset_version,
+        source_files=source_files,
         aircraft_manufacturer=flight.aircraft_manufacturer,
         aircraft_model=flight.aircraft_model,
         aircraft_identifier=flight.aircraft_identifier,
+        pilot_name=flight.pilot_name,
         started_at=flight.started_at,
         ended_at=flight.ended_at,
         duration_seconds=float(flight.duration_seconds) if flight.duration_seconds is not None else None,
@@ -266,6 +294,114 @@ async def get_flight_provenance(
         select(FlightValueProvenance).where(FlightValueProvenance.flight_id == flight_id)
     )
     return list(result.scalars().all())
+
+
+@router.get(
+    "/flights/source-files/{source_file_id}/rows", response_model=list[FlightSourceLinkResponse]
+)
+async def list_enrichment_rows(
+    source_file_id: uuid.UUID,
+    context: RequestContext = Depends(get_request_context),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[FlightSourceLink]:
+    """Every row-resolution outcome for an enrichment source file (ADR 0002) -
+    including AMBIGUOUS/UNMATCHED rows an operator needs to resolve manually.
+    """
+    source_file = await session.get(FlightSourceFile, source_file_id)
+    if source_file is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source file not found")
+    return await linking.list_links_for_source_file(session, source_file_id=source_file_id)
+
+
+@router.post(
+    "/flights/source-files/{source_file_id}/rows/{row_index}/attach",
+    response_model=FlightSourceLinkResponse,
+)
+async def attach_enrichment_row(
+    source_file_id: uuid.UUID,
+    row_index: int,
+    payload: AttachEnrichmentRowRequest,
+    context: RequestContext = Depends(get_request_context),
+    session: AsyncSession = Depends(get_db_session),
+) -> FlightSourceLink:
+    """Manually resolve an AMBIGUOUS/UNMATCHED enrichment row to a specific
+    Flight (ADR 0002 decision 2). Merges the row's already-stored
+    raw_row_data synchronously - no source-file re-download/re-parse needed.
+    A later automatic reprocess of this file skips rows resolved this way.
+    """
+    links = await linking.list_links_for_source_file(session, source_file_id=source_file_id)
+    link = next((link for link in links if link.source_row_index == row_index), None)
+    if link is None or link.role != FlightSourceRole.ENRICHMENT:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Enrichment row not found")
+
+    flight = await session.get(Flight, payload.flight_id)
+    if flight is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target flight not found")
+
+    row = EnrichmentRow(
+        row_index=link.source_row_index,
+        started_at=None,
+        ended_at=None,
+        duration_seconds=None,
+        task_type=(link.raw_row_data or {}).get("Task Type"),
+        pilot_name=(link.raw_row_data or {}).get("Pliot Name") or (link.raw_row_data or {}).get("Pilot Name"),
+        aircraft_nickname=(link.raw_row_data or {}).get("Aircraft name"),
+        battery_serial_number=(link.raw_row_data or {}).get("Battery SN"),
+        raw_row_data=link.raw_row_data or {},
+        warnings=[],
+    )
+    current = CurrentFlightState(
+        pilot_name=flight.pilot_name,
+        task_type=flight.task_type,
+        started_at=flight.started_at,
+        ended_at=flight.ended_at,
+        duration_seconds=float(flight.duration_seconds) if flight.duration_seconds is not None else None,
+        source_specific_data=flight.source_specific_data,
+    )
+    merge = merge_enrichment_row(
+        row, current,
+        source_file_id=source_file_id, source_format="dji_xlsx", manufacturer_key="dji_xlsx",
+    )
+    for key, value in merge.field_updates.items():
+        setattr(flight, key, value)
+    if merge.quality_warnings:
+        flight.quality_warnings = sorted(set(flight.quality_warnings or []) | set(merge.quality_warnings))
+    if merge.field_updates or merge.quality_warnings:
+        flight.result_dataset_version += 1
+
+    for rec in merge.provenance_records:
+        session.add(
+            FlightValueProvenance(
+                organization_id=context.organization_id,
+                flight_id=flight.id,
+                field_name=rec.field_name,
+                source_file_id=rec.source_file_id,
+                source_format=rec.source_format,
+                source_field=rec.source_field,
+                source_value=rec.source_value,
+                normalized_value=rec.normalized_value,
+                derivation_type=rec.derivation_type,
+            )
+        )
+
+    link.flight_id = flight.id
+    link.match_status = FlightSourceMatchStatus.MATCHED
+    link.match_method = "manual"
+    link.matched_by_user_id = context.user_id
+    link.match_candidate_flight_ids = None
+    await session.flush()
+
+    await record_audit_event(
+        session,
+        organization_id=context.organization_id,
+        actor_user_id=context.user_id,
+        event_type="flight_source_link.manually_matched",
+        entity_type="flight_source_link",
+        entity_id=link.id,
+        detail={"source_file_id": str(source_file_id), "row_index": row_index, "flight_id": str(flight.id)},
+    )
+
+    return link
 
 
 @router.get("/flights/{flight_id}/export")

@@ -19,12 +19,14 @@ export type FlightProcessingStage =
   | "validating"
   | "identified"
   | "parsing"
+  | "matching"
   | "normalizing"
   | "validating_data"
   | "analyzing"
   | "ready"
   | "validation_failed"
   | "parse_failed"
+  | "matching_failed"
   | "normalization_failed"
   | "analysis_failed";
 
@@ -53,19 +55,34 @@ export interface FlightUploadResponse {
   warnings: UploadWarning[];
 }
 
-export type SourceFormat = "dji_kml" | "dji_kmz" | "xag_kml" | "xag_kmz" | "unknown";
+export type SourceFormat = "dji_kml" | "dji_kmz" | "xag_kml" | "xag_kmz" | "dji_xlsx" | "unknown";
+
+export type FlightSourceRole = "primary" | "enrichment";
+export type FlightSourceMatchStatus = "matched" | "ambiguous" | "unmatched";
+
+export interface FlightSourceSummary {
+  source_file_id: string;
+  original_filename: string;
+  role: FlightSourceRole;
+  source_row_index: number;
+  match_status: FlightSourceMatchStatus;
+  match_method: string | null;
+}
 
 export interface FlightDetail {
   id: string;
   job_id: string;
-  source_file_id: string;
   source_format: SourceFormat;
   parser_version: string;
   result_dataset_version: number;
+  source_files: FlightSourceSummary[];
 
   aircraft_manufacturer: string | null;
   aircraft_model: string | null;
   aircraft_identifier: string | null;
+  // Source-reported pilot identity - personal data (SECURITY.md §22).
+  // Internal/operator view only; never present in the customer-facing export.
+  pilot_name: string | null;
 
   started_at: string | null;
   ended_at: string | null;
@@ -98,7 +115,11 @@ export interface JobFlightSourceSummary {
   created_at: string;
   latest_processing_run_id: string | null;
   latest_processing_run_status: ProcessingRunStatus | null;
+  // The flight this file is the PRIMARY source for, if any - an enrichment
+  // (XLSX) file may instead resolve to several flights, one per row.
   flight_id: string | null;
+  enrichment_row_count: number;
+  unresolved_row_count: number;
 }
 
 export type DerivationType = "source" | "calculated" | "inferred" | "user_entered" | "external_reference";

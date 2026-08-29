@@ -41,3 +41,18 @@ def test_validate_upload_rejects_extension_spoofing() -> None:
 def test_compute_sha256_is_deterministic() -> None:
     assert compute_sha256(b"hello world") == compute_sha256(b"hello world")
     assert compute_sha256(b"hello world") != compute_sha256(b"hello worlD")
+
+
+def test_validate_upload_accepts_xlsx(dji_sample_xlsx_bytes: bytes) -> None:
+    validate_upload(
+        filename="agms_flight_record.xlsx",
+        size_bytes=len(dji_sample_xlsx_bytes),
+        content_head=dji_sample_xlsx_bytes[:64],
+    )
+
+
+def test_validate_upload_rejects_xlsx_extension_with_non_zip_content() -> None:
+    # ADR 0002 decision 4: XLSX is routed by extension but content-sniffed as
+    # defense-in-depth, exactly like KML/KMZ.
+    with pytest.raises(UploadValidationError, match="does not match an XLSX"):
+        validate_upload(filename="fake.xlsx", size_bytes=100, content_head=b"not a zip at all")

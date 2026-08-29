@@ -17,6 +17,7 @@ Initial parser targets:
 - DJI KML
 - DJI KMZ where applicable
 - XAG KML/KMZ where available
+- DJI Excel ("Team Task Data Report") as an **enrichment** source (§2a) - never a standalone flight source
 
 The platform must be designed so additional manufacturers/formats can be added through adapters.
 
@@ -24,6 +25,19 @@ The platform must be designed so additional manufacturers/formats can be added t
 DJI adapter ----XAG adapter -----+--> Normalized Flight
 Future adapter --/
 ```
+
+### 2a. Primary vs. enrichment sources (decision)
+
+Not every source defines a new Flight. A source file has exactly one of two roles:
+
+- **Primary**: defines a Flight's geometry and timing. Today: DJI/XAG KML/KMZ. A primary file resolves to at most one Flight.
+- **Enrichment**: adds fields to an *existing* Flight without redefining it - never touches geometry, coverage, or timing that a primary source already established. Today: the DJI SmartFarm/AGMS Excel export (sheet `flight record`; see docs/research/dji-agras-bronformaten.md §3), which carries fields the KML never contains at all (pilot name, battery serial number) but no route/geometry. An enrichment file may describe **multiple** flights in one file (one row per flight) and so may resolve to multiple Flights, one per row.
+
+`flight_source_links` (docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md) is the record of every source-file-to-Flight relationship, replacing an earlier one-file-per-Flight assumption. A Flight is never defined by more than one primary source, but may be enriched by any number of enrichment sources over time.
+
+### 2b. Matching an enrichment row to a Flight (decision)
+
+Matching is deterministic and automatic-only when unambiguous: an enrichment row's parsed time window is compared against candidate Flights' `started_at`/`ended_at` in the same Job (60-second tolerance). Exactly one candidate → automatic match. Zero or more than one candidate → the row is left `unmatched`/`ambiguous` and **nothing is merged** - matching must never guess. An operator can resolve an ambiguous/unmatched row manually (`POST /flights/source-files/{id}/rows/{row}/attach`). See the ADR for the full algorithm and why aircraft-nickname matching was considered and rejected as a refinement signal (no KML-side field is proven to carry the same value).
 
 ---
 
@@ -162,6 +176,8 @@ Flight
 │   ├── model
 │   └── identifier where legally/technically appropriate
 │
+├── pilot_name (source-reported, personal data - §7a)
+│
 ├── timing
 │   ├── started_at
 │   ├── ended_at
@@ -198,6 +214,10 @@ Not all fields are mandatory.
 ### Decision: point-level telemetry storage (`flight_track_points`)
 
 "points where available" above is satisfied by a dedicated `flight_track_points` table (one row per verified as-flown observation: position, altitude where the source provided it, and a real recorded timestamp), not by adding a Z/M dimension to `route_geometry` — see `docs/adr/0001-flight-track-point-telemetry-preservation.md` for the full reasoning and alternatives considered. It is populated only from a source `gx:Track` (or equivalent verified per-point telemetry structure) — never from a plain, untimed route line, which cannot supply a genuine per-point timestamp. This table is purely additive: it does not change `route_geometry`, the map, or the coverage calculation, and today nothing reads it back (no API endpoint or map layer yet) - it exists to stop discarding a real source observation, not to introduce a telemetry feature ahead of a concrete product need.
+
+### Decision: source-reported pilot identity (`pilot_name`)
+
+A source may report the pilot/operator's name (e.g. the DJI Excel `Pliot Name` column - DJI's own typo, not corrected on read). This is **personal data**, distinct from any internal application user (`ownership.operator_id` above refers to an authenticated platform user; nothing here conflates the two). It is stored on the normalized Flight, with full provenance, and is visible through the internal/operator-facing flight detail API only - never through the customer-facing structured export (§20) unless a future product requirement explicitly adds it there. See SECURITY.md §22 for its GDPR/retention treatment and docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md decision 5 for the full reasoning.
 
 ---
 
@@ -437,6 +457,7 @@ The SHA-256 checksum is used to detect identical files. Duplicate handling is sc
 - **Same checksum uploaded to a different Job (same organization):** the upload is allowed — this is a legitimate scenario (e.g. the same physical log intentionally attached to a related job) — but the API surfaces a non-blocking warning identifying the other Job(s) that already reference an identical file, and the relationship is recorded for audit purposes (§21 ARCHITECTURE.md).
 - **Same checksum across different organizations:** not treated as a duplicate at all; tenant isolation applies as normal, and organizations must not learn of each other's files via checksum collision (SECURITY.md §5).
 - Reprocessing an existing `FlightSourceFile` with a newer parser version always creates a new `ProcessingRun`; it never creates a new `FlightSourceFile` (§17).
+- Reprocessing an **enrichment** source file (§2a) recomputes matching for every row **except** a row already resolved manually (`match_method = "manual"`) - a manual operator decision is never silently overridden by an automatic reprocess (docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md decision 2).
 
 ---
 

@@ -6,6 +6,10 @@ import pytest
 import pytest_asyncio
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
+# The real research fixture lives at repo root, not under tests/fixtures -
+# it is shared with docs/research/dji-agras-bronformaten.md and is
+# synthetic-but-schema-accurate (see its own _fixture-info sheet).
+REPO_ROOT_FIXTURES_DIR = Path(__file__).parent.parent.parent / "fixtures"
 
 # Required Settings fields need *some* value to import app.config.settings
 # during collection, even for tests that never touch the database/network.
@@ -30,6 +34,11 @@ def dji_sample_kml_bytes() -> bytes:
 @pytest.fixture
 def xag_sample_kml_bytes() -> bytes:
     return (FIXTURES_DIR / "xag" / "sample_xag_mission.kml").read_bytes()
+
+
+@pytest.fixture
+def dji_sample_xlsx_bytes() -> bytes:
+    return (REPO_ROOT_FIXTURES_DIR / "dji-agras" / "agms_flight_record.xlsx").read_bytes()
 
 
 @pytest_asyncio.fixture(autouse=True)

@@ -23,20 +23,32 @@ class ProcessingRunStatus(enum.StrEnum):
 
 class FlightProcessingStage(enum.StrEnum):
     """task_type="flight_parse" stage machine (FLIGHT_DATA_SPEC.md §4). Maps onto
-    ProcessingRunStatus: UPLOADED..ANALYZING -> RUNNING, READY -> SUCCEEDED,
-    *_FAILED -> FAILED.
+    ProcessingRunStatus: UPLOADED..ANALYZING and MATCHING -> RUNNING,
+    READY -> SUCCEEDED, *_FAILED -> FAILED.
+
+    MATCHING/MATCHING_FAILED (ADR 0002 decision 1) are used only for an
+    enrichment (e.g. XLSX) source file: MATCHING runs between PARSING and
+    NORMALIZING, attempting to resolve each row to an existing Flight.
+    MATCHING_FAILED is reached when any row in the file is left AMBIGUOUS or
+    UNMATCHED (see app.flights.normalization.matching) - rows that DID
+    resolve are still committed; this is not a full-file error state, but per
+    the existing *_FAILED -> FAILED convention there is no third status to
+    express "partially resolved, needs attention" without inventing a new
+    top-level ProcessingRunStatus value shared by every task type (see the ADR).
     """
 
     UPLOADED = "uploaded"
     VALIDATING = "validating"
     IDENTIFIED = "identified"
     PARSING = "parsing"
+    MATCHING = "matching"
     NORMALIZING = "normalizing"
     VALIDATING_DATA = "validating_data"
     ANALYZING = "analyzing"
     READY = "ready"
     VALIDATION_FAILED = "validation_failed"
     PARSE_FAILED = "parse_failed"
+    MATCHING_FAILED = "matching_failed"
     NORMALIZATION_FAILED = "normalization_failed"
     ANALYSIS_FAILED = "analysis_failed"
 
@@ -45,6 +57,7 @@ FAILURE_STAGES = frozenset(
     {
         FlightProcessingStage.VALIDATION_FAILED,
         FlightProcessingStage.PARSE_FAILED,
+        FlightProcessingStage.MATCHING_FAILED,
         FlightProcessingStage.NORMALIZATION_FAILED,
         FlightProcessingStage.ANALYSIS_FAILED,
     }

@@ -60,6 +60,13 @@ class ParsedFlightData:
     aircraft_manufacturer: str | None = None
     aircraft_model: str | None = None
     aircraft_identifier: str | None = None
+    # Source-reported pilot/operator name, distinct from any internal
+    # application user (ADR 0002 decision 5). Best-effort from KML
+    # ExtendedData where a manufacturer exposes it - unverified against real
+    # DJI/XAG files today, so this stays None unless a candidate key is
+    # actually present (ARCHITECTURE.md §2.4), exactly like every other
+    # ExtendedData-derived field.
+    pilot_name: str | None = None
 
     started_at: datetime | None = None
     ended_at: datetime | None = None
@@ -94,4 +101,57 @@ class FlightParser(ABC):
     def parse(self, content: bytes) -> ParsedFlightData:
         """Parse raw file bytes (already-extracted KML, not a KMZ zip) into
         ParsedFlightData. Raises ParserError on unrecoverable malformed input.
+        """
+
+
+@dataclass(frozen=True, slots=True)
+class EnrichmentRow:
+    """One row of a multi-flight enrichment report (e.g. one Excel row).
+    Unlike ParsedFlightData, a single enrichment file yields many of these -
+    each is matched against an existing Flight independently
+    (docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md).
+    """
+
+    row_index: int
+    started_at: datetime | None
+    ended_at: datetime | None
+    duration_seconds: float | None
+    task_type: str | None
+    pilot_name: str | None
+    aircraft_nickname: str | None
+    battery_serial_number: str | None
+    raw_row_data: dict[str, str]
+    warnings: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class ParsedEnrichmentData:
+    """Output of an EnrichmentFileParser's parse_enrichment() step."""
+
+    source_format: SourceFormat
+    parser_version: str
+    manufacturer: str
+    rows: list[EnrichmentRow] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+
+class EnrichmentFileParser(ABC):
+    """Interface for a source that enriches existing Flights rather than
+    defining a new one (FLIGHT_DATA_SPEC.md is extended for this in ADR 0002).
+    Structurally distinct from FlightParser because one file produces many
+    row-level records, not one flight.
+    """
+
+    source_format: SourceFormat
+    parser_version: str
+
+    @abstractmethod
+    def detect(self, filename: str, content: bytes) -> bool:
+        """Best-effort format sniff, used to route a file to this parser."""
+
+    @abstractmethod
+    def parse_enrichment(self, content: bytes) -> ParsedEnrichmentData:
+        """Parse raw file bytes into ParsedEnrichmentData. Raises ParserError
+        on unrecoverable malformed input or a missing required structure
+        (e.g. no 'flight record' sheet).
         """

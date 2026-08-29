@@ -13,6 +13,10 @@ class SourceFormat(enum.StrEnum):
     DJI_KMZ = "dji_kmz"
     XAG_KML = "xag_kml"
     XAG_KMZ = "xag_kmz"
+    # Enrichment format (ADR 0002) - a DJI SmartFarm/AGMS "Team Task Data
+    # Report" export. No XAG counterpart exists in the research/fixtures this
+    # was built from, so none is invented here (ARCHITECTURE.md §2.4).
+    DJI_XLSX = "dji_xlsx"
     UNKNOWN = "unknown"
 
 

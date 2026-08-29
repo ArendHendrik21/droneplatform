@@ -8,7 +8,7 @@ from app.audit.service import record_audit_event
 from app.auth.context import RequestContext
 from app.auth.dependencies import get_request_context
 from app.flights.ingestion.models import FlightSourceFile
-from app.flights.normalization.models import Flight
+from app.flights.normalization import linking
 from app.jobs.models import Job
 from app.jobs.schemas import JobCreateRequest, JobFlightSourceSummary, JobResponse
 from app.processing.models import ProcessingRun
@@ -94,10 +94,13 @@ async def list_job_flight_sources(
             .scalars()
             .first()
         )
-        flight = (
-            (await session.execute(select(Flight).where(Flight.source_file_id == source_file.id)))
-            .scalars()
-            .first()
+        # A primary (KML) file resolves to at most one flight; an enrichment
+        # (XLSX) file may resolve to several rows/flights, so flight_id here
+        # reflects only the primary relationship - full row-level resolution
+        # is available via GET /flights/source-files/{id}/rows (ADR 0002).
+        links = await linking.list_links_for_source_file(session, source_file_id=source_file.id)
+        primary_flight_id = next(
+            (link.flight_id for link in links if link.role.value == "primary"), None
         )
         summaries.append(
             JobFlightSourceSummary(
@@ -107,7 +110,13 @@ async def list_job_flight_sources(
                 created_at=source_file.created_at.isoformat(),
                 latest_processing_run_id=latest_run.id if latest_run else None,
                 latest_processing_run_status=latest_run.status.value if latest_run else None,
-                flight_id=flight.id if flight else None,
+                flight_id=primary_flight_id,
+                enrichment_row_count=sum(1 for link in links if link.role.value == "enrichment"),
+                unresolved_row_count=sum(
+                    1
+                    for link in links
+                    if link.role.value == "enrichment" and link.match_status.value != "matched"
+                ),
             )
         )
     return summaries

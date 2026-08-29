@@ -21,6 +21,29 @@ class DerivationType(enum.StrEnum):
     EXTERNAL_REFERENCE = "external_reference"
 
 
+class FlightSourceRole(enum.StrEnum):
+    """ADR 0002. PRIMARY defines the flight (geometry/timing) - at most one per
+    Flight, always the source of the row with source_row_index = -1.
+    ENRICHMENT adds fields to an existing Flight without redefining it.
+    """
+
+    PRIMARY = "primary"
+    ENRICHMENT = "enrichment"
+
+
+class FlightSourceMatchStatus(enum.StrEnum):
+    """ADR 0002 decision 2. A PRIMARY link is always MATCHED (it defines its
+    own Flight). An ENRICHMENT row starts UNRESOLVED-by-default outcomes:
+    MATCHED (exactly one time-window candidate or a manual decision),
+    AMBIGUOUS (more than one candidate - nothing merged), or UNMATCHED (zero
+    candidates - nothing merged). Never silently guessed (ARCHITECTURE.md §2.4).
+    """
+
+    MATCHED = "matched"
+    AMBIGUOUS = "ambiguous"
+    UNMATCHED = "unmatched"
+
+
 class Flight(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
     """Normalized flight model (FLIGHT_DATA_SPEC.md §7). One row per source file,
     replaced in place by each successful reprocessing ProcessingRun; the row
@@ -36,12 +59,10 @@ class Flight(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
     job_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("jobs.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-    source_file_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("flight_source_files.id", ondelete="RESTRICT"),
-        nullable=False,
-        unique=True,
-    )
+    # No source_file_id column here (ADR 0002): a Flight can now be produced
+    # by a primary source file and enriched by others. The primary source
+    # file is found via flight_source_links WHERE role = 'primary' - see
+    # app.flights.normalization.linking for the query helper.
     processing_run_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("processing_runs.id", ondelete="RESTRICT"), nullable=False
     )
@@ -72,6 +93,14 @@ class Flight(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
     coverage_geometry: Mapped[object | None] = mapped_column(
         Geometry(geometry_type="MULTIPOLYGON", srid=4326), nullable=True
     )
+
+    # --- pilot/operator (ADR 0002 decision 5) ---
+    # Source-reported pilot name - personal data, distinct from any internal
+    # application user (this model has no operator_id column to conflate it
+    # with). Never included in the customer-facing export (app/api/v1/flights.py
+    # export_flight()); GDPR erasure anonymizes this column in place
+    # (SECURITY.md §22) rather than deleting the Flight row.
+    pilot_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
     # --- task ---
     task_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -156,4 +185,44 @@ class FlightTrackPoint(UUIDPrimaryKeyMixin, OrganizationOwnedMixin, Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class FlightSourceLink(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
+    """The sole record of which source file(s) produced or enriched a Flight
+    (ADR 0002 decision 1) - replaces the old unique Flight.source_file_id.
+
+    source_row_index is -1 for a whole-file PRIMARY relationship (a KML parses
+    to exactly one flight) and the 0-based row number within an ENRICHMENT
+    file otherwise (one Excel file can enrich many Flights, one per row - see
+    the ADR's "why a row-granular link table" section). UNIQUE(source_file_id,
+    source_row_index) means every row-or-file has exactly one resolution
+    record, updated in place on reprocessing rather than duplicated.
+    """
+
+    __tablename__ = "flight_source_links"
+
+    source_file_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("flight_source_files.id", ondelete="CASCADE"), nullable=False
+    )
+    flight_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("flights.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    role: Mapped[FlightSourceRole] = mapped_column(
+        pg_enum(FlightSourceRole, name="flight_source_role"), nullable=False
+    )
+    source_row_index: Mapped[int] = mapped_column(nullable=False, default=-1, server_default="-1")
+    match_status: Mapped[FlightSourceMatchStatus] = mapped_column(
+        pg_enum(FlightSourceMatchStatus, name="flight_source_match_status"), nullable=False
+    )
+    match_method: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    match_candidate_flight_ids: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    # The enrichment row's raw columns, so a later manual match never needs to
+    # re-open/re-parse the source file (ADR 0002). Null for PRIMARY links.
+    raw_row_data: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    matched_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    processing_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("processing_runs.id", ondelete="SET NULL"), nullable=True
     )

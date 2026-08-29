@@ -4,7 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.flights.ingestion.models import SourceFormat
-from app.flights.normalization.models import DerivationType
+from app.flights.normalization.models import DerivationType, FlightSourceMatchStatus, FlightSourceRole
 from app.processing.models import FlightProcessingStage, ProcessingRunStatus
 
 
@@ -35,6 +35,19 @@ class FlightUploadResponse(BaseModel):
     warnings: list[UploadWarning] = []
 
 
+class FlightSourceSummary(BaseModel):
+    """One flight_source_links row - which file(s) produced/enriched this
+    flight (ADR 0002). Internal/operator view only.
+    """
+
+    source_file_id: uuid.UUID
+    original_filename: str
+    role: FlightSourceRole
+    source_row_index: int
+    match_status: FlightSourceMatchStatus
+    match_method: str | None
+
+
 class FlightDetailResponse(BaseModel):
     # Every optional field below is `null`, never 0 or "", when the source
     # genuinely does not contain it (FLIGHT_DATA_SPEC.md §20) - the frontend
@@ -43,14 +56,18 @@ class FlightDetailResponse(BaseModel):
 
     id: uuid.UUID
     job_id: uuid.UUID
-    source_file_id: uuid.UUID
     source_format: SourceFormat
     parser_version: str
     result_dataset_version: int
+    source_files: list[FlightSourceSummary]
 
     aircraft_manufacturer: str | None
     aircraft_model: str | None
     aircraft_identifier: str | None
+    # Source-reported pilot identity - personal data (SECURITY.md §22).
+    # Internal/operator view only; never present in FlightExportResponse-shaped
+    # customer-facing output (app/api/v1/flights.py export_flight()).
+    pilot_name: str | None
 
     started_at: datetime | None
     ended_at: datetime | None
@@ -74,6 +91,24 @@ class FlightDetailResponse(BaseModel):
     has_coverage: bool
 
     quality_warnings: list[str]
+
+
+class AttachEnrichmentRowRequest(BaseModel):
+    flight_id: uuid.UUID
+
+
+class FlightSourceLinkResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    source_file_id: uuid.UUID
+    flight_id: uuid.UUID | None
+    role: FlightSourceRole
+    source_row_index: int
+    match_status: FlightSourceMatchStatus
+    match_method: str | None
+    match_candidate_flight_ids: list[str] | None
+    raw_row_data: dict | None
 
 
 class ProvenanceEntryResponse(BaseModel):

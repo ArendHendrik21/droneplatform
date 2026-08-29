@@ -532,6 +532,9 @@ Organization
         +-- Flights
         |     |
         |     +-- ProcessingRuns
+        |     +-- FlightSourceLinks (a Flight may have one primary source
+        |           file and several enrichment source files - FLIGHT_DATA_SPEC.md
+        |           §2a; docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md)
         |
         +-- Documents
         +-- Quotes

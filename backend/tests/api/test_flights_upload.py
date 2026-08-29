@@ -187,6 +187,153 @@ async def test_processing_run_not_found_returns_404(
     assert response.status_code == 404
 
 
+async def test_xlsx_enrichment_upload_attaches_to_matching_flight(
+    api_client: httpx.AsyncClient, mint_token, make_org_member, dji_sample_kml_bytes: bytes
+) -> None:
+    """End-to-end HTTP proof of ADR 0002: upload a KML (defines the flight),
+    then an XLSX enrichment row whose time window matches it, and confirm the
+    flight detail reflects the merge - including that pilot_name is present
+    internally but absent from the customer-facing export.
+    """
+    import io
+
+    import openpyxl
+
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    job_id = await _create_job(api_client, headers)
+
+    kml_upload = await api_client.post(
+        "/api/v1/flights/upload",
+        data={"job_id": job_id},
+        files=_upload_files("mission.kml", dji_sample_kml_bytes, "application/vnd.google-earth.kml+xml"),
+        headers=headers,
+    )
+    assert kml_upload.status_code == 202
+    kml_run_id = kml_upload.json()["processing_run"]["id"]
+    await _run_flight_parse(uuid.UUID(kml_run_id), member["org_id"])
+
+    wb = openpyxl.Workbook()
+    sheet = wb.active
+    sheet.title = "flight record"
+    sheet.append(["Flight time", "Task Type", "Pliot Name", "Aircraft name", "Battery SN"])
+    sheet.append(["2026-06-01 08:00:00-08:05:00", "Spraying", "J. de Vries", "T40-01", "BSN-TEST-0001"])
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    xlsx_upload = await api_client.post(
+        "/api/v1/flights/upload",
+        data={"job_id": job_id},
+        files=_upload_files(
+            "flight_record.xlsx", buf.getvalue(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+        headers=headers,
+    )
+    assert xlsx_upload.status_code == 202
+    xlsx_run_id = xlsx_upload.json()["processing_run"]["id"]
+    await _run_flight_parse(uuid.UUID(xlsx_run_id), member["org_id"])
+
+    xlsx_status = await api_client.get(f"/api/v1/processing-runs/{xlsx_run_id}", headers=headers)
+    assert xlsx_status.json()["status"] == "succeeded"
+
+    sources = await api_client.get(f"/api/v1/jobs/{job_id}/flight-sources", headers=headers)
+    [kml_source] = [s for s in sources.json() if s["original_filename"] == "mission.kml"]
+    flight_id = kml_source["flight_id"]
+    assert flight_id is not None
+
+    detail = await api_client.get(f"/api/v1/flights/{flight_id}", headers=headers)
+    assert detail.json()["pilot_name"] == "J. de Vries"
+    assert len(detail.json()["source_files"]) == 2
+
+    export = await api_client.get(f"/api/v1/flights/{flight_id}/export", headers=headers)
+    assert "pilot_name" not in export.json()
+    assert "pilot_name" not in export.json().get("aircraft", {})
+
+
+async def test_xlsx_upload_rejects_non_zip_content(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    job_id = await _create_job(api_client, headers)
+
+    response = await api_client.post(
+        "/api/v1/flights/upload",
+        data={"job_id": job_id},
+        files=_upload_files("fake.xlsx", b"not actually a zip", "application/octet-stream"),
+        headers=headers,
+    )
+    assert response.status_code == 400
+
+
+async def test_unmatched_enrichment_row_can_be_manually_attached(
+    api_client: httpx.AsyncClient, mint_token, make_org_member, dji_sample_kml_bytes: bytes
+) -> None:
+    import io
+
+    import openpyxl
+
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    job_id = await _create_job(api_client, headers)
+
+    kml_upload = await api_client.post(
+        "/api/v1/flights/upload",
+        data={"job_id": job_id},
+        files=_upload_files("mission.kml", dji_sample_kml_bytes, "application/vnd.google-earth.kml+xml"),
+        headers=headers,
+    )
+    kml_run_id = kml_upload.json()["processing_run"]["id"]
+    await _run_flight_parse(uuid.UUID(kml_run_id), member["org_id"])
+
+    sources = await api_client.get(f"/api/v1/jobs/{job_id}/flight-sources", headers=headers)
+    flight_id = sources.json()[0]["flight_id"]
+
+    # A time window far outside the KML's gx:Track (08:00-08:05Z) - zero
+    # candidates, left unmatched rather than guessed.
+    wb = openpyxl.Workbook()
+    sheet = wb.active
+    sheet.title = "flight record"
+    sheet.append(["Flight time", "Task Type", "Pliot Name"])
+    sheet.append(["2026-06-01 23:00:00-23:05:00", "Spraying", "Unmatched Pilot"])
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    xlsx_upload = await api_client.post(
+        "/api/v1/flights/upload",
+        data={"job_id": job_id},
+        files=_upload_files(
+            "flight_record.xlsx", buf.getvalue(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+        headers=headers,
+    )
+    xlsx_source_file_id = xlsx_upload.json()["source_file_id"]
+    xlsx_run_id = xlsx_upload.json()["processing_run"]["id"]
+    await _run_flight_parse(uuid.UUID(xlsx_run_id), member["org_id"])
+
+    run_status = await api_client.get(f"/api/v1/processing-runs/{xlsx_run_id}", headers=headers)
+    assert run_status.json()["status"] == "failed"
+    assert run_status.json()["stage"] == "matching_failed"
+
+    rows = await api_client.get(f"/api/v1/flights/source-files/{xlsx_source_file_id}/rows", headers=headers)
+    [row] = rows.json()
+    assert row["match_status"] == "unmatched"
+
+    attach = await api_client.post(
+        f"/api/v1/flights/source-files/{xlsx_source_file_id}/rows/{row['source_row_index']}/attach",
+        json={"flight_id": flight_id},
+        headers=headers,
+    )
+    assert attach.status_code == 200
+    assert attach.json()["match_status"] == "matched"
+    assert attach.json()["match_method"] == "manual"
+
+    detail = await api_client.get(f"/api/v1/flights/{flight_id}", headers=headers)
+    assert detail.json()["pilot_name"] == "Unmatched Pilot"
+
+
 async def test_organization_b_cannot_read_organization_as_flight(
     api_client: httpx.AsyncClient, mint_token, make_org_member, dji_sample_kml_bytes: bytes
 ) -> None:
