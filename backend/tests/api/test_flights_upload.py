@@ -358,6 +358,84 @@ async def test_unmatched_enrichment_row_can_be_manually_attached(
     assert detail.json()["pilot_name"] == "Unmatched Pilot"
 
 
+async def test_attach_enrichment_row_rejects_a_flight_from_a_different_job(
+    api_client: httpx.AsyncClient, mint_token, make_org_member, dji_sample_kml_bytes: bytes
+) -> None:
+    """Automatic matching only ever considers candidates in the same Job -
+    the manual override endpoint must enforce the same boundary."""
+    import io
+
+    import openpyxl
+
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    job_a_id = await _create_job(api_client, headers, reference="Job A")
+    job_b_id = await _create_job(api_client, headers, reference="Job B")
+
+    # A flight that lives in Job B.
+    kml_upload = await api_client.post(
+        "/api/v1/flights/upload",
+        data={"job_id": job_b_id},
+        files=_upload_files("mission.kml", dji_sample_kml_bytes, "application/vnd.google-earth.kml+xml"),
+        headers=headers,
+    )
+    kml_run_id = kml_upload.json()["processing_run"]["id"]
+    await _run_flight_parse(uuid.UUID(kml_run_id), member["org_id"])
+    sources_b = await api_client.get(f"/api/v1/jobs/{job_b_id}/flight-sources", headers=headers)
+    other_job_flight_id = sources_b.json()[0]["flight_id"]
+
+    # An unmatched enrichment row uploaded to Job A.
+    wb = openpyxl.Workbook()
+    sheet = wb.active
+    sheet.title = "flight record"
+    sheet.append(["Flight time", "Task Type", "Pliot Name"])
+    sheet.append(["2026-06-01 23:00:00-23:05:00", "Spraying", "Someone"])
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    xlsx_upload = await api_client.post(
+        "/api/v1/flights/upload",
+        data={"job_id": job_a_id},
+        files=_upload_files(
+            "flight_record.xlsx", buf.getvalue(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+        headers=headers,
+    )
+    xlsx_source_file_id = xlsx_upload.json()["source_file_id"]
+    await _run_flight_parse(uuid.UUID(xlsx_upload.json()["processing_run"]["id"]), member["org_id"])
+
+    attach = await api_client.post(
+        f"/api/v1/flights/source-files/{xlsx_source_file_id}/rows/0/attach",
+        json={"flight_id": other_job_flight_id},
+        headers=headers,
+    )
+    assert attach.status_code == 400
+
+
+async def test_xlsx_duplicate_upload_to_same_job_is_rejected_unless_forced(
+    api_client: httpx.AsyncClient, mint_token, make_org_member, dji_sample_xlsx_bytes: bytes
+) -> None:
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    job_id = await _create_job(api_client, headers)
+    files = _upload_files(
+        "flight_record.xlsx", dji_sample_xlsx_bytes,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+    first = await api_client.post(
+        "/api/v1/flights/upload", data={"job_id": job_id}, files=files, headers=headers
+    )
+    assert first.status_code == 202
+
+    second = await api_client.post(
+        "/api/v1/flights/upload", data={"job_id": job_id}, files=files, headers=headers
+    )
+    assert second.status_code == 409
+    assert second.json()["detail"]["existing_source_file_id"] == first.json()["source_file_id"]
+
+
 async def test_organization_b_cannot_read_organization_as_flight(
     api_client: httpx.AsyncClient, mint_token, make_org_member, dji_sample_kml_bytes: bytes
 ) -> None:

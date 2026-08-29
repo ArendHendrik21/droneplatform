@@ -111,7 +111,6 @@ class DJIExcelParser(EnrichmentFileParser):
         headers = [sanitize_source_string(str(cell)) if cell is not None else None for cell in header_row]
 
         rows: list[EnrichmentRow] = []
-        file_warnings: list[str] = []
 
         for row_index, raw_values in enumerate(rows_iter):
             if all(v is None for v in raw_values):
@@ -158,12 +157,14 @@ class DJIExcelParser(EnrichmentFileParser):
             )
 
         if not rows:
-            file_warnings.append("no_data_rows")
+            # Mirrors GenericKmlFlightParser's "KML contains no Placemark
+            # elements" precedent: a source with structurally nothing to
+            # process is a parse failure, not a silent no-op success.
+            raise ParserError(f"{REQUIRED_SHEET_NAME!r} sheet contains no data rows")
 
         return ParsedEnrichmentData(
             source_format=self.source_format,
             parser_version=self.parser_version,
             manufacturer=self.manufacturer_name,
             rows=rows,
-            warnings=file_warnings,
         )

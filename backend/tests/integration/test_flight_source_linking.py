@@ -127,6 +127,13 @@ async def test_xlsx_enrichment_matches_kml_flight_by_time_window(
     assert flight.pilot_name == "J. de Vries"
     assert flight.result_dataset_version == 2  # bumped by the enrichment merge
 
+    # The KML and XLSX together represent exactly one canonical flight - the
+    # enrichment merge must never create a second Flight row.
+    all_flights = (
+        await db_session.execute(select(Flight).where(Flight.job_id == job.id))
+    ).scalars().all()
+    assert len(all_flights) == 1
+
     links = await linking.list_links_for_flight(db_session, flight_id=flight.id)
     roles = {link.role: link for link in links}
     assert roles[FlightSourceRole.PRIMARY].match_status == FlightSourceMatchStatus.MATCHED
@@ -189,6 +196,78 @@ async def test_ambiguous_match_is_surfaced_not_silently_merged(
     for flight in flights:
         await db_session.refresh(flight)
         assert flight.pilot_name is None  # nothing was merged into either candidate
+
+
+async def test_reprocessing_unchanged_enrichment_file_does_not_spuriously_bump_version(
+    db_session: AsyncSession, two_organizations, dji_sample_kml_bytes: bytes
+) -> None:
+    org_id, user_id = two_organizations["org_a_id"], two_organizations["user_a_id"]
+    await scoped(db_session, organization_id=org_id, user_id=user_id)
+    job = Job(organization_id=org_id, reference="Idempotent reprocess job")
+    db_session.add(job)
+    await db_session.flush()
+
+    kml_file = await _upload(
+        db_session, org_id=org_id, user_id=user_id, job_id=job.id,
+        filename="mission.kml", content=dji_sample_kml_bytes,
+        content_type="application/vnd.google-earth.kml+xml",
+    )
+    await _process(db_session, org_id=org_id, job_id=job.id, source_file_id=kml_file.id)
+    await scoped(db_session, organization_id=org_id, user_id=user_id)
+
+    xlsx_content = _make_xlsx(
+        [
+            {
+                "Flight time": "2026-06-01 08:00:00-08:05:00",
+                "Task Type": "Spraying",
+                "Pliot Name": "J. de Vries",
+                "Aircraft name": "T40-01",
+                "Battery SN": "BSN-TEST-0001",
+            }
+        ]
+    )
+    xlsx_file = await _upload(
+        db_session, org_id=org_id, user_id=user_id, job_id=job.id,
+        filename="flight_record.xlsx", content=xlsx_content,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    await _process(db_session, org_id=org_id, job_id=job.id, source_file_id=xlsx_file.id)
+
+    await scoped(db_session, organization_id=org_id, user_id=user_id)
+    flight = (await db_session.execute(select(Flight).where(Flight.job_id == job.id))).scalar_one()
+    assert flight.result_dataset_version == 2
+
+    # Reprocess the exact same, unchanged Excel content again - nothing new
+    # to merge (pilot_name/task_type already filled, battery/nickname
+    # identical), so the version must not bump a second time.
+    await _process(db_session, org_id=org_id, job_id=job.id, source_file_id=xlsx_file.id)
+
+    await scoped(db_session, organization_id=org_id, user_id=user_id)
+    await db_session.refresh(flight)
+    assert flight.result_dataset_version == 2
+
+
+async def test_empty_enrichment_sheet_fails_rather_than_silently_succeeding(
+    db_session: AsyncSession, two_organizations
+) -> None:
+    org_id, user_id = two_organizations["org_a_id"], two_organizations["user_a_id"]
+    await scoped(db_session, organization_id=org_id, user_id=user_id)
+    job = Job(organization_id=org_id, reference="Empty enrichment job")
+    db_session.add(job)
+    await db_session.flush()
+
+    xlsx_content = _make_xlsx([])  # header row only, no data rows
+    xlsx_file = await _upload(
+        db_session, org_id=org_id, user_id=user_id, job_id=job.id,
+        filename="flight_record.xlsx", content=xlsx_content,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+    await _process(db_session, org_id=org_id, job_id=job.id, source_file_id=xlsx_file.id)
+
+    await scoped(db_session, organization_id=org_id, user_id=user_id)
+    run = (await processing_service.list_processing_runs_for_source_file(db_session, xlsx_file.id))[0]
+    assert run.status == ProcessingRunStatus.FAILED
+    assert run.stage == FlightProcessingStage.PARSE_FAILED
 
 
 async def test_organization_b_cannot_see_organization_as_flight_source_links(

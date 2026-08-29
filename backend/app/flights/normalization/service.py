@@ -248,12 +248,16 @@ def merge_enrichment_row(
         result.field_updates["ended_at"] = row.ended_at
         source_prov("ended_at", "Flight time", str(row.ended_at))
 
-    enrichment_data = dict((current.source_specific_data or {}).get(manufacturer_key, {}))
+    existing_enrichment_data = (current.source_specific_data or {}).get(manufacturer_key, {})
+    enrichment_data = dict(existing_enrichment_data)
     if row.battery_serial_number:
         enrichment_data["Battery SN"] = row.battery_serial_number
     if row.aircraft_nickname:
         enrichment_data["Aircraft name"] = row.aircraft_nickname
-    if enrichment_data:
+    # Only a field_update when the computed value actually differs from what
+    # is already stored - reprocessing identical enrichment content must not
+    # look like a change just because a value is present (idempotency).
+    if enrichment_data and enrichment_data != existing_enrichment_data:
         merged_specific = dict(current.source_specific_data or {})
         merged_specific[manufacturer_key] = enrichment_data
         result.field_updates["source_specific_data"] = merged_specific

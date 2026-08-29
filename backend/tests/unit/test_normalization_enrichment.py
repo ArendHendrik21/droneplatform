@@ -88,6 +88,34 @@ def test_duration_within_tolerance_is_not_flagged() -> None:
     assert not any("duration_mismatch" in w for w in result.quality_warnings)
 
 
+def test_reprocessing_identical_content_produces_no_source_specific_data_update() -> None:
+    # Idempotency: a second merge of the exact same row against a Flight that
+    # already has this data must not report a field_update, since nothing
+    # actually changed - this is what the caller uses to decide whether to
+    # bump result_dataset_version (app/processing/tasks.py).
+    row = _row()
+    already_merged = _current(
+        source_specific_data={"dji_xlsx": {"Battery SN": "BSN4A17K2200193", "Aircraft name": "T50-01"}}
+    )
+    result = merge_enrichment_row(
+        row, already_merged, source_file_id=uuid.uuid4(), source_format="dji_xlsx",
+        manufacturer_key="dji_xlsx",
+    )
+    assert "source_specific_data" not in result.field_updates
+
+
+def test_reprocessing_with_a_new_battery_value_does_update() -> None:
+    row = _row(battery_serial_number="BSN-NEW-VALUE")
+    already_merged = _current(
+        source_specific_data={"dji_xlsx": {"Battery SN": "BSN4A17K2200193", "Aircraft name": "T50-01"}}
+    )
+    result = merge_enrichment_row(
+        row, already_merged, source_file_id=uuid.uuid4(), source_format="dji_xlsx",
+        manufacturer_key="dji_xlsx",
+    )
+    assert result.field_updates["source_specific_data"]["dji_xlsx"]["Battery SN"] == "BSN-NEW-VALUE"
+
+
 def test_row_warnings_are_namespaced_by_row_index() -> None:
     result = merge_enrichment_row(
         _row(row_index=3, warnings=["unparseable_flight_duration"]), _current(),

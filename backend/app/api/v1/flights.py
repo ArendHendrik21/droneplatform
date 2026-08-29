@@ -329,6 +329,10 @@ async def attach_enrichment_row(
     raw_row_data synchronously - no source-file re-download/re-parse needed.
     A later automatic reprocess of this file skips rows resolved this way.
     """
+    source_file = await session.get(FlightSourceFile, source_file_id)
+    if source_file is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Source file not found")
+
     links = await linking.list_links_for_source_file(session, source_file_id=source_file_id)
     link = next((link for link in links if link.source_row_index == row_index), None)
     if link is None or link.role != FlightSourceRole.ENRICHMENT:
@@ -337,6 +341,15 @@ async def attach_enrichment_row(
     flight = await session.get(Flight, payload.flight_id)
     if flight is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target flight not found")
+    if flight.job_id != source_file.job_id:
+        # Automatic matching only ever considers candidates in the same Job
+        # (app.processing.tasks._run_enrichment_parse) - a manual override
+        # must not be able to bypass that boundary (FLIGHT_DATA_SPEC.md §18
+        # scopes source-file relationships per Job, not per organization).
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Target flight does not belong to the same job as this source file",
+        )
 
     row = EnrichmentRow(
         row_index=link.source_row_index,
@@ -364,9 +377,11 @@ async def attach_enrichment_row(
     )
     for key, value in merge.field_updates.items():
         setattr(flight, key, value)
-    if merge.quality_warnings:
-        flight.quality_warnings = sorted(set(flight.quality_warnings or []) | set(merge.quality_warnings))
-    if merge.field_updates or merge.quality_warnings:
+    warnings_before = set(flight.quality_warnings or [])
+    warnings_after = warnings_before | set(merge.quality_warnings)
+    if warnings_after != warnings_before:
+        flight.quality_warnings = sorted(warnings_after)
+    if merge.field_updates or warnings_after != warnings_before:
         flight.result_dataset_version += 1
 
     for rec in merge.provenance_records:

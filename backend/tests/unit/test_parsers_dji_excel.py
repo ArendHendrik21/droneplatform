@@ -76,6 +76,29 @@ def test_parse_enrichment_is_tolerant_of_unknown_and_missing_columns() -> None:
     assert row.battery_serial_number is None
 
 
+def test_parse_enrichment_raises_for_header_only_sheet() -> None:
+    # Mirrors the KML parser's "contains no Placemark elements" precedent -
+    # a source with structurally nothing to process is a parse failure, not
+    # a silent no-op success.
+    import io
+
+    import openpyxl
+    import pytest
+
+    from app.flights.parsers.base import ParserError
+
+    wb = openpyxl.Workbook()
+    sheet = wb.active
+    sheet.title = "flight record"
+    sheet.append(["Flight time", "Task Type"])
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    parser = DJIExcelParser()
+    with pytest.raises(ParserError, match="no data rows"):
+        parser.parse_enrichment(buf.getvalue())
+
+
 def test_parse_enrichment_crossing_midnight_leaves_ended_at_unset_with_warning() -> None:
     import io
 

@@ -355,6 +355,7 @@ async def _run_enrichment_parse(
                             "row_index": row.row_index,
                             "status": existing_link.match_status.value,
                             "manual": True,
+                            "warnings": row.warnings,
                         }
                     )
                     continue
@@ -381,11 +382,16 @@ async def _run_enrichment_parse(
                     )
                     for key, value in merge.field_updates.items():
                         setattr(flight, key, value)
-                    if merge.quality_warnings:
-                        flight.quality_warnings = sorted(
-                            set(flight.quality_warnings or []) | set(merge.quality_warnings)
-                        )
-                    if merge.field_updates or merge.quality_warnings:
+                    # Compare before/after, not just "did this row have any
+                    # candidate warnings" - reprocessing identical content
+                    # regenerates the same warnings every time, which must not
+                    # look like a change (idempotency, same reasoning as the
+                    # source_specific_data fix in merge_enrichment_row).
+                    warnings_before = set(flight.quality_warnings or [])
+                    warnings_after = warnings_before | set(merge.quality_warnings)
+                    if warnings_after != warnings_before:
+                        flight.quality_warnings = sorted(warnings_after)
+                    if merge.field_updates or warnings_after != warnings_before:
                         flight.result_dataset_version += 1
                         flight.processing_run_id = run_id
                     for rec in merge.provenance_records:
@@ -437,6 +443,9 @@ async def _run_enrichment_parse(
                         "status": outcome.status,
                         "flight_id": str(outcome.flight_id) if outcome.flight_id else None,
                         "candidate_flight_ids": [str(fid) for fid in outcome.candidate_flight_ids],
+                        # Why this row is ambiguous/unmatched (e.g. an
+                        # unparseable Flight time) - not just that it is.
+                        "warnings": row.warnings,
                     }
                 )
 
