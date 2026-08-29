@@ -34,6 +34,7 @@ from app.flights.parsers.base import EnrichmentRow
 from app.flights.schemas import (
     AttachEnrichmentRowRequest,
     FlightDetailResponse,
+    FlightReprocessResponse,
     FlightSourceLinkResponse,
     FlightSourceSummary,
     FlightUploadResponse,
@@ -43,6 +44,7 @@ from app.flights.schemas import (
 )
 from app.jobs.models import Job
 from app.processing import service as processing_service
+from app.processing.models import ProcessingRunStatus
 from app.processing.tasks import flight_parse_task
 from app.shared.db import get_db_session
 from app.shared.storage import StorageService
@@ -234,6 +236,99 @@ async def get_flight_detail(
         has_field_boundary=flight.field_boundary_geometry is not None,
         has_coverage=flight.coverage_geometry is not None,
         quality_warnings=flight.quality_warnings or [],
+    )
+
+
+_IN_FLIGHT_STATUSES = (
+    ProcessingRunStatus.PENDING,
+    ProcessingRunStatus.RUNNING,
+    ProcessingRunStatus.RETRYING,
+)
+
+
+@router.post(
+    "/flights/{flight_id}/reprocess",
+    response_model=FlightReprocessResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def reprocess_flight(
+    flight_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    context: RequestContext = Depends(get_request_context),
+    session: AsyncSession = Depends(get_db_session),
+) -> FlightReprocessResponse:
+    """Reprocess a Flight's primary (geometry-defining) source file with the
+    current parser (FLIGHT_DATA_SPEC.md §17): creates a new ProcessingRun
+    against the same, unchanged FlightSourceFile - the same mechanism the
+    upload endpoint uses, never a second processing pathway. The source file
+    itself is never re-uploaded or mutated; only a new ProcessingRun row is
+    created (history of prior attempts is preserved, never overwritten).
+
+    RLS/organization scoping is identical to every other flight-scoped
+    endpoint (_get_flight_or_404): a Flight belonging to another organization
+    is indistinguishable from a nonexistent one and returns 404. Since a
+    Flight belongs to exactly one Job, and its primary source file always
+    belongs to that same Job, there is no separate cross-Job check to make
+    here (unlike the enrichment-row manual attach endpoint, which links two
+    independently-chosen resources).
+    """
+    flight = await _get_flight_or_404(session, flight_id)
+    primary_link = await linking.get_primary_link(session, flight_id=flight_id)
+    if primary_link is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Flight has no primary source file to reprocess",
+        )
+    source_file_id = primary_link.source_file_id
+
+    # Row-level lock on the source file for the rest of this transaction: two
+    # concurrent reprocess requests for the same file must not both pass the
+    # in-flight check below before either commits its new ProcessingRun. The
+    # second request blocks here until the first's transaction ends, then
+    # re-reads and correctly sees the run the first one just created.
+    await session.execute(
+        select(FlightSourceFile.id).where(FlightSourceFile.id == source_file_id).with_for_update()
+    )
+
+    # Idempotency/concurrency guard: refuse to start a second run while one
+    # is already in flight for this source file, mirroring the existing
+    # duplicate-upload 409 pattern in upload_flight() above.
+    existing_runs = await processing_service.list_processing_runs_for_source_file(session, source_file_id)
+    in_flight_run = next((r for r in existing_runs if r.status in _IN_FLIGHT_STATUSES), None)
+    if in_flight_run is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "message": "A processing run is already in progress for this flight's source file.",
+                "processing_run_id": str(in_flight_run.id),
+                "status": in_flight_run.status.value,
+            },
+        )
+
+    run = await processing_service.create_processing_run(
+        session,
+        organization_id=context.organization_id,
+        task_type="flight_parse",
+        source_file_id=source_file_id,
+        job_id=flight.job_id,
+    )
+
+    await record_audit_event(
+        session,
+        organization_id=context.organization_id,
+        actor_user_id=context.user_id,
+        event_type="flight.reprocess_requested",
+        entity_type="flight",
+        entity_id=flight.id,
+        detail={"source_file_id": str(source_file_id), "processing_run_id": str(run.id)},
+    )
+
+    background_tasks.add_task(_enqueue_flight_parse, run.id, context.organization_id)
+
+    return FlightReprocessResponse(
+        flight_id=flight.id,
+        source_file_id=source_file_id,
+        processing_run=ProcessingRunResponse.model_validate(run),
     )
 
 

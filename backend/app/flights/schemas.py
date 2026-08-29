@@ -35,6 +35,18 @@ class FlightUploadResponse(BaseModel):
     warnings: list[UploadWarning] = []
 
 
+class FlightReprocessResponse(BaseModel):
+    """Response for POST /flights/{flight_id}/reprocess (FLIGHT_DATA_SPEC.md §17) -
+    mirrors FlightUploadResponse's shape since it is the same underlying
+    ProcessingRun-creation mechanism, just against an already-stored source
+    file rather than a freshly uploaded one.
+    """
+
+    flight_id: uuid.UUID
+    source_file_id: uuid.UUID
+    processing_run: ProcessingRunResponse
+
+
 class FlightSourceSummary(BaseModel):
     """One flight_source_links row - which file(s) produced/enriched this
     flight (ADR 0002). Internal/operator view only.
