@@ -14,7 +14,7 @@ export default function UploadForm({ jobId }: { jobId: string }) {
       <input
         type="file"
         name="file"
-        accept=".kml,.kmz"
+        accept=".kml,.kmz,.xlsx"
         required
         className="text-sm text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm"
       />
@@ -23,7 +23,7 @@ export default function UploadForm({ jobId }: { jobId: string }) {
         disabled={pending}
         className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
       >
-        {pending ? "Uploading..." : "Upload flight source"}
+        {pending ? "Uploading..." : "Upload file"}
       </button>
 
       {state.error && <p className="text-sm text-red-600">{state.error}</p>}

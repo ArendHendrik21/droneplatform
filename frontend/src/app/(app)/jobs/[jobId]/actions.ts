@@ -16,7 +16,7 @@ export async function uploadFlight(
 ): Promise<UploadState> {
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
-    return { error: "Choose a KML or KMZ file to upload.", warnings: [] };
+    return { error: "Choose a file to upload.", warnings: [] };
   }
 
   const supabase = await createClient();

@@ -2,10 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { FeatureCollection } from "geojson";
 import { backendFetch, BackendError } from "@/lib/backend";
-import type { DerivationType, FlightDetail, ProvenanceEntry } from "@/lib/types";
+import type { DerivationType, FlightDetail, JobFlightSourceSummary, ProvenanceEntry } from "@/lib/types";
 import { describeQualityWarning } from "@/lib/qualityWarnings";
+import { describeMatchStatus, describeSourceRole } from "@/lib/sourceLabels";
 import FlightMap from "@/components/FlightMap";
 import DataValue from "@/components/DataValue";
+import ReprocessControl from "./ReprocessControl";
 
 export default async function FlightDetailPage({
   params,
@@ -30,6 +32,18 @@ export default async function FlightDetailPage({
     throw error;
   }
 
+  // Processing status for the flight's primary source, so the reprocess
+  // control can reflect an already-in-progress run on page load (e.g. after
+  // a refresh) rather than only after the operator clicks the button here.
+  // No dedicated backend endpoint for this - composed from the same
+  // job-level list the Job page already uses (ADR 0002: a Flight has no
+  // ProcessingRun of its own, only its source file(s) do).
+  const flightSources = await backendFetch<JobFlightSourceSummary[]>(
+    `/api/v1/jobs/${flight.job_id}/flight-sources`
+  );
+  const primarySource = flight.source_files.find((sf) => sf.role === "primary");
+  const primarySourceStatus = flightSources.find((fs) => fs.source_file_id === primarySource?.source_file_id);
+
   // Only "source" (read from the file) or "calculated" (derived by this
   // platform) are ever produced today - a field with no matching provenance
   // row (e.g. aircraft_manufacturer, which is inferred from which parser
@@ -51,14 +65,22 @@ export default async function FlightDetailPage({
         <Link href={`/jobs/${flight.job_id}`} className="text-sm text-gray-500 hover:text-gray-700">
           &larr; Job
         </Link>
-        <h1 className="mt-1 text-lg font-semibold text-gray-900">
-          Flight - {flight.aircraft_manufacturer ?? "Unknown aircraft"}
-          {flight.aircraft_model ? ` (${flight.aircraft_model})` : ""}
-        </h1>
-        <p className="text-sm text-gray-500">
-          Source: {flight.source_format} &middot; parser v{flight.parser_version} &middot; dataset
-          v{flight.result_dataset_version}
-        </p>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold text-gray-900">
+              Flight - {flight.aircraft_manufacturer ?? "Unknown aircraft"}
+              {flight.aircraft_model ? ` (${flight.aircraft_model})` : ""}
+            </h1>
+            <p className="text-sm text-gray-500">
+              {flight.started_at ? new Date(flight.started_at).toLocaleString() : "Date unknown"}
+            </p>
+          </div>
+          <ReprocessControl
+            flightId={flight.id}
+            initialRunId={primarySourceStatus?.latest_processing_run_id ?? null}
+            initialStatus={primarySourceStatus?.latest_processing_run_status ?? null}
+          />
+        </div>
         <a
           href={`/api/flights/${flight.id}/export`}
           className="mt-2 inline-block text-sm font-medium text-blue-700 hover:text-blue-900"
@@ -66,8 +88,6 @@ export default async function FlightDetailPage({
           Download structured export &darr;
         </a>
       </div>
-
-      <FlightMap geojson={geojson} />
 
       {flight.quality_warnings.length > 0 && (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-4">
@@ -79,6 +99,13 @@ export default async function FlightDetailPage({
           </ul>
         </div>
       )}
+
+      <section>
+        <h2 className="text-sm font-semibold text-gray-900">Map</h2>
+        <div className="mt-2">
+          <FlightMap geojson={geojson} />
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         <section>
@@ -179,6 +206,16 @@ export default async function FlightDetailPage({
         </section>
 
         <section>
+          <h2 className="text-sm font-semibold text-gray-900">Pilot / operator</h2>
+          <p className="mt-1 text-xs text-gray-400">
+            Internal operational information, not included in customer-facing exports.
+          </p>
+          <dl className="mt-2 space-y-1 text-sm">
+            <DataValue label="Pilot" value={flight.pilot_name} derivation={derivationOf("pilot_name")} />
+          </dl>
+        </section>
+
+        <section>
           <h2 className="text-sm font-semibold text-gray-900">Provenance</h2>
           <p className="mt-2 text-sm text-gray-500">
             <Link href={`/flights/${flight.id}/provenance`} className="text-blue-700 hover:text-blue-900">
@@ -187,6 +224,35 @@ export default async function FlightDetailPage({
           </p>
         </section>
       </div>
+
+      <section>
+        <h2 className="text-sm font-semibold text-gray-900">Source files</h2>
+        <p className="mt-1 text-xs text-gray-400">
+          Every uploaded file that defines or adds detail to this flight.
+        </p>
+        <ul className="mt-2 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+          {flight.source_files.map((sf) => (
+            <li
+              key={`${sf.source_file_id}-${sf.source_row_index}`}
+              className="flex items-center justify-between px-4 py-3 text-sm"
+            >
+              <div>
+                <p className="font-medium text-gray-900">{sf.original_filename}</p>
+                <p className="text-xs text-gray-500">{describeSourceRole(sf.role)}</p>
+              </div>
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                  sf.match_status === "matched"
+                    ? "bg-green-50 text-green-700"
+                    : "bg-amber-50 text-amber-700"
+                }`}
+              >
+                {describeMatchStatus(sf.match_status)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

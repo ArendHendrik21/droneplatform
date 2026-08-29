@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
-import type { Job, JobFlightSourceSummary } from "@/lib/types";
+import { listJobFlights } from "@/lib/jobFlights";
+import type { Job } from "@/lib/types";
 import UploadForm from "./UploadForm";
 import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
 
@@ -22,9 +23,16 @@ export default async function JobDetailPage({
     throw error;
   }
 
-  const flightSources = await backendFetch<JobFlightSourceSummary[]>(
-    `/api/v1/jobs/${jobId}/flight-sources`
-  );
+  const { flightSources, flights } = await listJobFlights(jobId);
+
+  // The operator thinks in terms of flights, not files (README/UX principle:
+  // "Job -> Flights -> Flight -> Source files"). Split the flat file list
+  // into: flights (grouped, one entry per Flight, each showing its own
+  // source files via flight.source_files), enrichment reports not yet fully
+  // resolved into any flight, and everything else still being processed or
+  // that failed outright.
+  const enrichmentFiles = flightSources.filter((fs) => fs.source_format === "dji_xlsx");
+  const otherFiles = flightSources.filter((fs) => fs.source_format !== "dji_xlsx" && !fs.flight_id);
 
   return (
     <div className="space-y-8">
@@ -37,10 +45,11 @@ export default async function JobDetailPage({
       </div>
 
       <section>
-        <h2 className="text-sm font-semibold text-gray-900">Upload flight source</h2>
+        <h2 className="text-sm font-semibold text-gray-900">Upload flight data</h2>
         <p className="mt-1 text-sm text-gray-500">
-          DJI or XAG KML/KMZ (FLIGHT_DATA_SPEC.md §2). Processing happens in the background -
-          the page below updates automatically.
+          Upload your drone&apos;s flight log to create a flight, or an additional report (such as a
+          task report with pilot/battery details) to add detail to an existing one. Processing happens
+          in the background - this page updates automatically.
         </p>
         <div className="mt-3">
           <UploadForm jobId={jobId} />
@@ -48,38 +57,89 @@ export default async function JobDetailPage({
       </section>
 
       <section>
-        <h2 className="text-sm font-semibold text-gray-900">Flight sources</h2>
-        {flightSources.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-500">No flights uploaded yet.</p>
+        <h2 className="text-sm font-semibold text-gray-900">Flights</h2>
+        {flights.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-500">No flights yet - upload a flight log above.</p>
         ) : (
           <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
-            {flightSources.map((fs) => (
-              <li key={fs.source_file_id} className="flex items-center justify-between px-4 py-3">
+            {flights.map((flight) => (
+              <li key={flight.id} className="flex items-center justify-between px-4 py-3">
                 <div>
-                  <p className="text-sm font-medium text-gray-900">{fs.original_filename}</p>
-                  <p className="text-xs text-gray-500">{fs.source_format}</p>
+                  <Link
+                    href={`/flights/${flight.id}`}
+                    className="text-sm font-medium text-gray-900 hover:text-blue-700"
+                  >
+                    {flight.aircraft_manufacturer ?? "Unknown aircraft"}
+                    {flight.aircraft_model ? ` (${flight.aircraft_model})` : ""}
+                  </Link>
+                  <p className="text-xs text-gray-500">
+                    {flight.started_at ? new Date(flight.started_at).toLocaleString() : "Date unknown"}
+                    {flight.source_files.length > 1 && ` · ${flight.source_files.length} files`}
+                  </p>
                 </div>
-                <div className="flex items-center gap-3">
-                  {fs.latest_processing_run_id && (
-                    <ProcessingStatusBadge
-                      runId={fs.latest_processing_run_id}
-                      initialStatus={fs.latest_processing_run_status}
-                    />
-                  )}
-                  {fs.flight_id && (
-                    <Link
-                      href={`/flights/${fs.flight_id}`}
-                      className="text-sm font-medium text-blue-700 hover:text-blue-900"
-                    >
-                      View flight &rarr;
-                    </Link>
-                  )}
-                </div>
+                <Link
+                  href={`/flights/${flight.id}`}
+                  className="text-sm font-medium text-blue-700 hover:text-blue-900"
+                >
+                  View flight &rarr;
+                </Link>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {enrichmentFiles.length > 0 && (
+        <section>
+          <h2 className="text-sm font-semibold text-gray-900">Additional reports</h2>
+          <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+            {enrichmentFiles.map((fs) => (
+              <li key={fs.source_file_id} className="flex items-center justify-between px-4 py-3">
+                <div>
+                  <p className="text-sm font-medium text-gray-900">{fs.original_filename}</p>
+                  <p className="text-xs text-gray-500">
+                    {fs.enrichment_row_count} flight{fs.enrichment_row_count === 1 ? "" : "s"} described
+                  </p>
+                </div>
+                {fs.unresolved_row_count > 0 ? (
+                  <Link
+                    href={`/jobs/${jobId}/sources/${fs.source_file_id}`}
+                    className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-100"
+                  >
+                    {fs.unresolved_row_count} need{fs.unresolved_row_count === 1 ? "s" : ""} review &rarr;
+                  </Link>
+                ) : (
+                  <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                    All matched
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {otherFiles.length > 0 && (
+        <section>
+          <h2 className="text-sm font-semibold text-gray-900">Processing</h2>
+          <p className="mt-1 text-xs text-gray-400">
+            Files still being processed, or that could not be turned into a flight.
+          </p>
+          <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+            {otherFiles.map((fs) => (
+              <li key={fs.source_file_id} className="flex items-center justify-between px-4 py-3">
+                <p className="text-sm font-medium text-gray-900">{fs.original_filename}</p>
+                {fs.latest_processing_run_id && (
+                  <ProcessingStatusBadge
+                    runId={fs.latest_processing_run_id}
+                    initialStatus={fs.latest_processing_run_status}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

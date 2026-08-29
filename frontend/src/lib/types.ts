@@ -55,6 +55,12 @@ export interface FlightUploadResponse {
   warnings: UploadWarning[];
 }
 
+export interface FlightReprocessResponse {
+  flight_id: string;
+  source_file_id: string;
+  processing_run: ProcessingRun;
+}
+
 export type SourceFormat = "dji_kml" | "dji_kmz" | "xag_kml" | "xag_kmz" | "dji_xlsx" | "unknown";
 
 export type FlightSourceRole = "primary" | "enrichment";
@@ -106,6 +112,21 @@ export interface FlightDetail {
   has_coverage: boolean;
 
   quality_warnings: string[];
+}
+
+// One flight_source_links row - the full detail behind a FlightSourceSummary,
+// including the raw enrichment-row data and (when ambiguous) which flights
+// were candidates. Used by the "resolve unmatched rows" flow.
+export interface FlightSourceLink {
+  id: string;
+  source_file_id: string;
+  flight_id: string | null;
+  role: FlightSourceRole;
+  source_row_index: number;
+  match_status: FlightSourceMatchStatus;
+  match_method: string | null;
+  match_candidate_flight_ids: string[] | null;
+  raw_row_data: Record<string, string> | null;
 }
 
 export interface JobFlightSourceSummary {
