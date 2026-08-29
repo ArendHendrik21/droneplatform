@@ -130,4 +130,80 @@ describe("computeBounds", () => {
   it("returns null for an empty feature collection rather than a degenerate bounds", () => {
     expect(computeBounds({ type: "FeatureCollection", features: [] })).toBeNull();
   });
+
+  // Real shape returned by GET /flights/{id}/map for a DJI Agras flight with
+  // a two-part route (planned route + gx:Track) - captured during live
+  // browser verification. Pins the exact combination (MultiPolygon +
+  // MultiLineString + MultiPolygon) that previously crashed computeBounds.
+  it("computes correct bounds for the full real backend response shape", () => {
+    const geojson: FeatureCollection = {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: { layer: "field_boundary" },
+          geometry: {
+            type: "MultiPolygon",
+            coordinates: [
+              [
+                [
+                  [5.12, 52.09],
+                  [5.125, 52.09],
+                  [5.125, 52.093],
+                  [5.12, 52.093],
+                  [5.12, 52.09],
+                ],
+              ],
+            ],
+          },
+        },
+        {
+          type: "Feature",
+          properties: { layer: "flight_route" },
+          geometry: {
+            type: "MultiLineString",
+            coordinates: [
+              [
+                [5.1205, 52.0905],
+                [5.1245, 52.0905],
+                [5.1245, 52.091],
+                [5.1205, 52.091],
+                [5.1205, 52.0915],
+                [5.1245, 52.0915],
+              ],
+              [
+                [5.1205, 52.0905],
+                [5.1245, 52.0905],
+                [5.1245, 52.091],
+                [5.1205, 52.091],
+              ],
+            ],
+          },
+        },
+        {
+          type: "Feature",
+          properties: { layer: "calculated_coverage" },
+          geometry: {
+            type: "MultiPolygon",
+            coordinates: [
+              [
+                [
+                  [5.1205, 52.0905],
+                  [5.1245, 52.0905],
+                  [5.1245, 52.091],
+                  [5.1205, 52.091],
+                  [5.1205, 52.0905],
+                ],
+              ],
+            ],
+          },
+        },
+      ],
+    };
+
+    expect(computeBounds(geojson)).toEqual([
+      [5.12, 52.09],
+      [5.125, 52.093],
+    ]);
+  });
 });

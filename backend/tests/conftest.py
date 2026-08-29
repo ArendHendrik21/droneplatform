@@ -4,12 +4,26 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
+from dotenv import load_dotenv
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 # The real research fixture lives at repo root, not under tests/fixtures -
 # it is shared with docs/research/dji-agras-bronformaten.md and is
 # synthetic-but-schema-accurate (see its own _fixture-info sheet).
 REPO_ROOT_FIXTURES_DIR = Path(__file__).parent.parent.parent / "fixtures"
+
+# Load the developer's real backend/.env (if any) *before* the placeholder
+# fallbacks below, so a real DATABASE_URL wins - not the other way round.
+# app.config.settings.Settings itself also reads backend/.env, but pydantic-
+# settings gives an already-set OS env var priority over the .env file; the
+# os.environ.setdefault() calls below run at collection time (before Settings
+# is ever instantiated) and would otherwise silently shadow a real .env value
+# with the placeholder, making tests/integration/conftest.py's
+# _database_reachable() check always report "unreachable" even when
+# `docker compose up` + a real backend/.env are both in place. load_dotenv()
+# does not override values already in os.environ and is a no-op if the file
+# is absent (e.g. CI), so this only helps - it never masks a real override.
+load_dotenv(Path(__file__).parent.parent / ".env")
 
 # Required Settings fields need *some* value to import app.config.settings
 # during collection, even for tests that never touch the database/network.

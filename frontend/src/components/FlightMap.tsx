@@ -5,20 +5,7 @@ import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { FeatureCollection } from "geojson";
 import { computeBounds } from "@/lib/mapBounds";
-
-const LAYER_STYLE: Record<string, { line?: object; fill?: object }> = {
-  field_boundary: {
-    fill: { "fill-color": "#2563eb", "fill-opacity": 0.08 },
-    line: { "line-color": "#2563eb", "line-width": 2 },
-  },
-  flight_route: {
-    line: { "line-color": "#dc2626", "line-width": 2 },
-  },
-  calculated_coverage: {
-    fill: { "fill-color": "#16a34a", "fill-opacity": 0.25 },
-    line: { "line-color": "#16a34a", "line-width": 1 },
-  },
-};
+import { SOURCE_ID, buildLayerSpecs } from "@/lib/mapLayers";
 
 // The map only ever renders layers the API actually returned data for
 // (ARCHITECTURE.md §16: "must not show unavailable data as if it exists").
@@ -42,33 +29,10 @@ export default function FlightMap({ geojson }: { geojson: FeatureCollection }) {
     mapRef.current = map;
 
     map.on("load", () => {
-      map.addSource("flight-data", { type: "geojson", data: geojson });
+      map.addSource(SOURCE_ID, { type: "geojson", data: geojson });
 
-      const layersPresent = new Set(
-        geojson.features.map((f) => f.properties?.layer as string).filter(Boolean)
-      );
-
-      for (const layerName of layersPresent) {
-        const style = LAYER_STYLE[layerName];
-        if (!style) continue;
-        if (style.fill) {
-          map.addLayer({
-            id: `${layerName}-fill`,
-            type: "fill",
-            source: "flight-data",
-            filter: ["==", ["get", "layer"], layerName],
-            paint: style.fill as maplibregl.FillLayerSpecification["paint"],
-          });
-        }
-        if (style.line) {
-          map.addLayer({
-            id: `${layerName}-line`,
-            type: "line",
-            source: "flight-data",
-            filter: ["==", ["get", "layer"], layerName],
-            paint: style.line as maplibregl.LineLayerSpecification["paint"],
-          });
-        }
+      for (const layer of buildLayerSpecs(geojson)) {
+        map.addLayer(layer);
       }
 
       const bounds = computeBounds(geojson);
