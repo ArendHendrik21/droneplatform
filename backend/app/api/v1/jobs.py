@@ -6,34 +6,115 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import record_audit_event
 from app.auth.context import RequestContext
-from app.auth.dependencies import get_request_context
+from app.auth.dependencies import require_staff_role
+from app.customers.models import Customer
 from app.flights.ingestion.models import FlightSourceFile
 from app.flights.normalization.models import Flight, FlightSourceLink
 from app.flights.schemas import FlightSourceSummary
 from app.jobs.models import Job
-from app.jobs.schemas import JobCreateRequest, JobFlightSourceSummary, JobFlightSummary, JobResponse
+from app.jobs.schemas import (
+    JobCreateRequest,
+    JobFlightSourceSummary,
+    JobFlightSummary,
+    JobResponse,
+    JobUpdateRequest,
+)
 from app.processing.models import ProcessingRun
+from app.properties.models import Property
 from app.shared.db import get_db_session
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 
+async def _to_responses(session: AsyncSession, jobs: list[Job]) -> list[JobResponse]:
+    """Attach customer/property display names in two batched queries,
+    regardless of how many jobs are being rendered - the same N+1-avoidance
+    pattern as GET /jobs/{id}/flights above.
+    """
+    customer_ids = {j.customer_id for j in jobs if j.customer_id is not None}
+    property_ids = {j.property_id for j in jobs if j.property_id is not None}
+
+    customer_names: dict[uuid.UUID, str] = {}
+    if customer_ids:
+        rows = await session.execute(
+            select(Customer.id, Customer.name).where(Customer.id.in_(customer_ids))
+        )
+        customer_names = dict(rows.all())
+
+    property_names: dict[uuid.UUID, str] = {}
+    if property_ids:
+        rows = await session.execute(
+            select(Property.id, Property.name).where(Property.id.in_(property_ids))
+        )
+        property_names = dict(rows.all())
+
+    return [
+        JobResponse(
+            id=job.id,
+            reference=job.reference,
+            customer_id=job.customer_id,
+            property_id=job.property_id,
+            customer_name=customer_names.get(job.customer_id) if job.customer_id else None,
+            property_name=property_names.get(job.property_id) if job.property_id else None,
+            status=job.status,
+            planned_date=job.planned_date,
+            notes=job.notes,
+            service_requested=job.service_requested,
+            created_at=job.created_at,
+        )
+        for job in jobs
+    ]
+
+
+async def _validate_references(
+    session: AsyncSession, *, customer_id: uuid.UUID | None, property_id: uuid.UUID | None
+) -> None:
+    """RLS scopes these lookups to the caller's organization already - a
+    cross-organization or nonexistent id is indistinguishable here, and both
+    are correctly rejected as "not found" (SECURITY.md §16).
+    """
+    if customer_id is not None and await session.get(Customer, customer_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found")
+    if property_id is not None and await session.get(Property, property_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Property not found")
+
+
 @router.get("", response_model=list[JobResponse])
 async def list_jobs(
-    context: RequestContext = Depends(get_request_context),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
-) -> list[Job]:
-    result = await session.execute(select(Job).order_by(Job.created_at.desc()).limit(100))
-    return list(result.scalars().all())
+) -> list[JobResponse]:
+    jobs = (
+        (
+            await session.execute(
+                select(Job).order_by(Job.created_at.desc()).limit(limit).offset(offset)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return await _to_responses(session, list(jobs))
 
 
 @router.post("", response_model=JobResponse, status_code=status.HTTP_201_CREATED)
 async def create_job(
     payload: JobCreateRequest,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
-) -> Job:
-    job = Job(organization_id=context.organization_id, reference=payload.reference)
+) -> JobResponse:
+    await _validate_references(session, customer_id=payload.customer_id, property_id=payload.property_id)
+
+    job = Job(
+        organization_id=context.organization_id,
+        reference=payload.reference,
+        customer_id=payload.customer_id,
+        property_id=payload.property_id,
+        planned_date=payload.planned_date,
+        notes=payload.notes,
+        service_requested=payload.service_requested,
+    )
     session.add(job)
     await session.flush()
     await record_audit_event(
@@ -45,15 +126,11 @@ async def create_job(
         entity_id=job.id,
         detail={"reference": job.reference},
     )
-    return job
+    responses = await _to_responses(session, [job])
+    return responses[0]
 
 
-@router.get("/{job_id}", response_model=JobResponse)
-async def get_job(
-    job_id: uuid.UUID,
-    context: RequestContext = Depends(get_request_context),
-    session: AsyncSession = Depends(get_db_session),
-) -> Job:
+async def _get_job_or_404(session: AsyncSession, job_id: uuid.UUID) -> Job:
     job = await session.get(Job, job_id)
     if job is None:
         # RLS already guarantees this can never return another organization's
@@ -63,12 +140,57 @@ async def get_job(
     return job
 
 
+@router.get("/{job_id}", response_model=JobResponse)
+async def get_job(
+    job_id: uuid.UUID,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> JobResponse:
+    job = await _get_job_or_404(session, job_id)
+    responses = await _to_responses(session, [job])
+    return responses[0]
+
+
+@router.patch("/{job_id}", response_model=JobResponse)
+async def update_job(
+    job_id: uuid.UUID,
+    payload: JobUpdateRequest,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> JobResponse:
+    job = await _get_job_or_404(session, job_id)
+    changes = payload.model_dump(exclude_unset=True)
+
+    if "customer_id" in changes or "property_id" in changes:
+        await _validate_references(
+            session,
+            customer_id=changes.get("customer_id", job.customer_id),
+            property_id=changes.get("property_id", job.property_id),
+        )
+
+    for field, value in changes.items():
+        setattr(job, field, value)
+
+    if changes:
+        await record_audit_event(
+            session,
+            organization_id=context.organization_id,
+            actor_user_id=context.user_id,
+            event_type="job.updated",
+            entity_type="job",
+            entity_id=job.id,
+            detail={"fields": sorted(changes)},
+        )
+    responses = await _to_responses(session, [job])
+    return responses[0]
+
+
 @router.get("/{job_id}/flights", response_model=list[JobFlightSummary])
 async def list_job_flights(
     job_id: uuid.UUID,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[JobFlightSummary]:
     """Aggregate view of a Job's Flights, each with its own source files.
@@ -150,7 +272,7 @@ async def list_job_flights(
 @router.get("/{job_id}/flight-sources", response_model=list[JobFlightSourceSummary])
 async def list_job_flight_sources(
     job_id: uuid.UUID,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[JobFlightSourceSummary]:
     source_files = (

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { FeatureCollection } from "geojson";
 import { backendFetch, BackendError } from "@/lib/backend";
-import type { DerivationType, FlightDetail, JobFlightSourceSummary, ProvenanceEntry } from "@/lib/types";
+import type { DerivationType, FlightDetail, Job, JobFlightSourceSummary, ProvenanceEntry } from "@/lib/types";
 import { describeQualityWarning } from "@/lib/qualityWarnings";
 import { describeMatchStatus, describeSourceRole } from "@/lib/sourceLabels";
 import FlightMap from "@/components/FlightMap";
 import DataValue from "@/components/DataValue";
 import ReprocessControl from "./ReprocessControl";
+import UsePropertyBoundaryButton from "./UsePropertyBoundaryButton";
 
 export default async function FlightDetailPage({
   params,
@@ -43,6 +44,8 @@ export default async function FlightDetailPage({
   );
   const primarySource = flight.source_files.find((sf) => sf.role === "primary");
   const primarySourceStatus = flightSources.find((fs) => fs.source_file_id === primarySource?.source_file_id);
+
+  const job = await backendFetch<Job>(`/api/v1/jobs/${flight.job_id}`);
 
   // Only "source" (read from the file) or "calculated" (derived by this
   // platform) are ever produced today - a field with no matching provenance
@@ -105,6 +108,15 @@ export default async function FlightDetailPage({
         <div className="mt-2">
           <FlightMap geojson={geojson} />
         </div>
+        {flight.has_field_boundary && job.property_id && (
+          <div className="mt-2">
+            <UsePropertyBoundaryButton
+              flightId={flight.id}
+              propertyId={job.property_id}
+              propertyName={job.property_name}
+            />
+          </div>
+        )}
       </section>
 
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">

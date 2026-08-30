@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -9,6 +9,23 @@ from app.jobs.models import JobStatus
 
 class JobCreateRequest(BaseModel):
     reference: str
+    customer_id: uuid.UUID | None = None
+    property_id: uuid.UUID | None = None
+    planned_date: date | None = None
+    notes: str | None = None
+    service_requested: str | None = None
+
+
+class JobUpdateRequest(BaseModel):
+    """PATCH-style partial update - fields omitted from the request body are
+    left unchanged (see CustomerUpdateRequest for the same convention)."""
+
+    reference: str | None = None
+    customer_id: uuid.UUID | None = None
+    property_id: uuid.UUID | None = None
+    planned_date: date | None = None
+    notes: str | None = None
+    service_requested: str | None = None
 
 
 class JobResponse(BaseModel):
@@ -18,7 +35,16 @@ class JobResponse(BaseModel):
     reference: str
     customer_id: uuid.UUID | None
     property_id: uuid.UUID | None
+    # Denormalized display names, not a nested CustomerResponse/PropertyResponse -
+    # this is a narrow projection for the Job list/detail view (same convention
+    # as JobFlightSummary below), not the customer/property management surface.
+    customer_name: str | None = None
+    property_name: str | None = None
     status: JobStatus
+    planned_date: date | None
+    notes: str | None
+    service_requested: str | None
+    created_at: datetime
 
 
 class JobFlightSourceSummary(BaseModel):

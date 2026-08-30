@@ -1,7 +1,27 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { backendFetch } from "@/lib/backend";
 import type { FlightReprocessResponse } from "@/lib/types";
+
+// Promotes this flight's own field boundary (FLIGHT_DATA_SPEC.md §7) into a
+// new version of the Job's Property boundary (docs/adr/0004-property-boundary.md
+// §4 "derived_from_flight") - only ever called from a button shown when both
+// exist (flight.has_field_boundary && job.property_id), so no state machine
+// like reprocessFlight's is needed here.
+export async function applyFlightBoundaryToProperty(
+  flightId: string,
+  propertyId: string
+): Promise<void> {
+  await backendFetch(`/api/v1/properties/${propertyId}/boundary/derive-from-flight`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ flight_id: flightId }),
+  });
+  revalidatePath(`/properties/${propertyId}`);
+  revalidatePath(`/flights/${flightId}`);
+}
 
 export type ReprocessState = {
   error: string | null;

@@ -1,7 +1,8 @@
 import enum
 import uuid
+from datetime import date
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -15,10 +16,15 @@ class JobStatus(enum.StrEnum):
 
 class Job(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
     """The central business object (PROJECT_SPEC.md §3). customer_id/property_id
-    are nullable: the job dossier is filled in progressively (PROJECT_SPEC.md §23),
-    and full customer/property management is a later milestone
-    (PROJECT_SPEC.md §24) - but a Flight always belongs to a Job
-    (ARCHITECTURE.md §12), so Job must exist ahead of that milestone.
+    are nullable: the job dossier is filled in progressively (PROJECT_SPEC.md §23) -
+    an operator may need to create a Job before a Customer/Property is settled.
+    Customer/Property management now exists (app.customers, app.properties) so
+    both can be attached at creation or later.
+
+    `status` has no reachable transition to COMPLETED yet by design: Job
+    completion should reflect real operational/reporting/compliance state
+    (PROJECT_SPEC.md §18), not a bare toggle, and those domains do not exist
+    yet - see docs/BACKLOG.md.
     """
 
     __tablename__ = "jobs"
@@ -36,3 +42,10 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
         default=JobStatus.OPEN,
         server_default=JobStatus.OPEN.value,
     )
+
+    # --- dossier fields (PROJECT_SPEC.md §5). quote_status/documents are
+    # deliberately not added: both are meaningless without the Quotes/
+    # Documents domains, which do not exist yet (docs/BACKLOG.md). ---
+    planned_date: Mapped[date | None] = mapped_column(nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    service_requested: Mapped[str | None] = mapped_column(String(200), nullable=True)

@@ -1,10 +1,17 @@
 import { describe, expect, it, vi, beforeEach, afterAll } from "vitest";
-import { reprocessFlight } from "./actions";
+import { applyFlightBoundaryToProperty, reprocessFlight } from "./actions";
 
 const getSessionMock = vi.fn();
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getSession: getSessionMock } }),
 }));
+
+// actions.ts also imports backendFetch (for applyFlightBoundaryToProperty),
+// which pulls in `import "server-only"` - that throws outside a real
+// Next.js server-component render, so mock the module rather than let it load.
+const backendFetchMock = vi.fn();
+vi.mock("@/lib/backend", () => ({ backendFetch: (...args: unknown[]) => backendFetchMock(...args) }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const originalBackendUrl = process.env.BACKEND_API_URL;
 afterAll(() => {
@@ -76,5 +83,25 @@ describe("reprocessFlight", () => {
 
     expect(result.error).toBe("Flight not found");
     expect(result.runId).toBeNull();
+  });
+});
+
+describe("applyFlightBoundaryToProperty", () => {
+  beforeEach(() => {
+    backendFetchMock.mockReset();
+  });
+
+  it("posts to the derive-from-flight endpoint for the given property", async () => {
+    backendFetchMock.mockResolvedValue({ id: "boundary-1" });
+
+    await applyFlightBoundaryToProperty("flight-1", "prop-1");
+
+    expect(backendFetchMock).toHaveBeenCalledWith(
+      "/api/v1/properties/prop-1/boundary/derive-from-flight",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ flight_id: "flight-1" }),
+      })
+    );
   });
 });

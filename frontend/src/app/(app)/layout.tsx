@@ -31,6 +31,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Link href="/jobs" className="font-semibold text-gray-900">
             Drone Operations Platform
           </Link>
+          <nav className="flex items-center gap-4 text-sm text-gray-600">
+            <Link href="/jobs" className="hover:text-gray-900">
+              Jobs
+            </Link>
+            <Link href="/customers" className="hover:text-gray-900">
+              Customers
+            </Link>
+            <Link href="/properties" className="hover:text-gray-900">
+              Properties
+            </Link>
+          </nav>
           <div className="flex items-center gap-4 text-sm text-gray-600">
             {me && (
               <span>

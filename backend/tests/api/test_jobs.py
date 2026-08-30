@@ -12,6 +12,7 @@ import httpx
 import openpyxl
 
 from app.processing.tasks import _run_flight_parse
+from app.users.models import OrganizationRole
 from tests.integration.conftest import requires_database
 
 pytestmark = requires_database
@@ -194,3 +195,129 @@ async def test_list_job_flights_reflects_ambiguous_enrichment_state(
     for flight in flights:
         assert {sf["role"] for sf in flight["source_files"]} == {"primary"}
         assert flight["result_dataset_version"] == 1
+
+
+async def test_create_job_with_customer_and_property(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    customer = await api_client.post("/api/v1/customers", json={"name": "Van Dijk"}, headers=headers)
+    property_ = await api_client.post("/api/v1/properties", json={"name": "Field 12"}, headers=headers)
+
+    response = await api_client.post(
+        "/api/v1/jobs",
+        json={
+            "reference": "Van Dijk - Field 12",
+            "customer_id": customer.json()["id"],
+            "property_id": property_.json()["id"],
+            "service_requested": "Herbicide spraying",
+            "planned_date": "2026-09-01",
+            "notes": "Access via north gate",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["customer_id"] == customer.json()["id"]
+    assert body["customer_name"] == "Van Dijk"
+    assert body["property_id"] == property_.json()["id"]
+    assert body["property_name"] == "Field 12"
+    assert body["service_requested"] == "Herbicide spraying"
+    assert body["planned_date"] == "2026-09-01"
+    assert body["notes"] == "Access via north gate"
+
+
+async def test_create_job_rejects_nonexistent_customer(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+
+    response = await api_client.post(
+        "/api/v1/jobs",
+        json={"reference": "Bad job", "customer_id": str(uuid.uuid4())},
+        headers=headers,
+    )
+    assert response.status_code == 404
+
+
+async def test_create_job_rejects_another_organizations_property(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    org_a = await make_org_member()
+    org_b = await make_org_member()
+    headers_a = {"Authorization": f"Bearer {mint_token(user_id=org_a['user_id'])}"}
+    headers_b = {"Authorization": f"Bearer {mint_token(user_id=org_b['user_id'])}"}
+
+    property_ = await api_client.post("/api/v1/properties", json={"name": "Org A's field"}, headers=headers_a)
+
+    response = await api_client.post(
+        "/api/v1/jobs",
+        json={"reference": "Cross-org job", "property_id": property_.json()["id"]},
+        headers=headers_b,
+    )
+    assert response.status_code == 404
+
+
+async def test_same_property_referenced_by_jobs_for_different_customers(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    """PROJECT_SPEC.md §5 / ARCHITECTURE.md §12: a Property is organization-
+    owned, not customer-owned - the same leased field may be worked for
+    different paying customers over time.
+    """
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    property_ = await api_client.post("/api/v1/properties", json={"name": "Leased field"}, headers=headers)
+    property_id = property_.json()["id"]
+    customer_1 = await api_client.post("/api/v1/customers", json={"name": "Customer One"}, headers=headers)
+    customer_2 = await api_client.post("/api/v1/customers", json={"name": "Customer Two"}, headers=headers)
+
+    job_1 = await api_client.post(
+        "/api/v1/jobs",
+        json={
+            "reference": "Job for customer one",
+            "customer_id": customer_1.json()["id"],
+            "property_id": property_id,
+        },
+        headers=headers,
+    )
+    job_2 = await api_client.post(
+        "/api/v1/jobs",
+        json={
+            "reference": "Job for customer two",
+            "customer_id": customer_2.json()["id"],
+            "property_id": property_id,
+        },
+        headers=headers,
+    )
+
+    assert job_1.json()["property_id"] == property_id
+    assert job_2.json()["property_id"] == property_id
+    assert job_1.json()["customer_id"] != job_2.json()["customer_id"]
+
+
+async def test_update_job_partial_fields(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member = await make_org_member()
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+    job_id = await _create_job(api_client, headers, reference="Original reference")
+
+    update = await api_client.patch(
+        f"/api/v1/jobs/{job_id}", json={"notes": "Called customer, confirmed access"}, headers=headers
+    )
+    assert update.status_code == 200
+    assert update.json()["reference"] == "Original reference"  # untouched
+    assert update.json()["notes"] == "Called customer, confirmed access"
+
+
+async def test_read_only_customer_role_cannot_access_jobs(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member = await make_org_member(role=OrganizationRole.READ_ONLY_CUSTOMER)
+    headers = {"Authorization": f"Bearer {mint_token(user_id=member['user_id'])}"}
+
+    response = await api_client.get("/api/v1/jobs", headers=headers)
+    assert response.status_code == 403

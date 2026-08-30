@@ -9,7 +9,53 @@ export interface Job {
   reference: string;
   customer_id: string | null;
   property_id: string | null;
+  // Denormalized display names - see JobResponse's docstring in
+  // backend/app/jobs/schemas.py for why this isn't a nested Customer/Property.
+  customer_name: string | null;
+  property_name: string | null;
   status: JobStatus;
+  planned_date: string | null;
+  notes: string | null;
+  service_requested: string | null;
+  created_at: string;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  contact_email: string | null;
+  contact_phone: string | null;
+}
+
+export type PropertyBoundarySource = "drawn" | "imported" | "derived_from_flight";
+
+export interface PropertyBoundarySummary {
+  id: string;
+  version: number;
+  area_m2: number;
+  source_type: PropertyBoundarySource;
+  created_at: string;
+}
+
+export interface Property {
+  id: string;
+  name: string;
+  current_boundary: PropertyBoundarySummary | null;
+}
+
+export interface PropertyBoundary {
+  id: string;
+  property_id: string;
+  version: number;
+  source_type: PropertyBoundarySource;
+  source_flight_id: string | null;
+  area_m2: number;
+  calculation_method: string;
+  calculation_version: number;
+  calculation_crs: string;
+  created_by_user_id: string | null;
+  created_at: string;
+  superseded_at: string | null;
 }
 
 export type ProcessingRunStatus = "pending" | "running" | "succeeded" | "failed" | "retrying";

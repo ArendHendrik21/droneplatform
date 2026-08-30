@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.context import RequestContext
 from app.auth.jwt import InvalidTokenError, decode_supabase_jwt
 from app.shared.db import get_db_session, set_tenant_context
-from app.users.models import OrganizationMember, User
+from app.users.models import OrganizationMember, OrganizationRole, User
 
 logger = structlog.get_logger(__name__)
 
@@ -107,3 +107,27 @@ async def get_request_context(
         organization_id=membership.organization_id,
         role=membership.role,
     )
+
+
+# Every role except read_only_customer (SECURITY.md §4, §6). There is no
+# customer-portal-scoped view of any current endpoint yet (PROJECT_SPEC.md
+# §20: "customer portal permissions must be strictly separated" - a future,
+# not-yet-built, deliberately narrow view), so a read_only_customer member
+# gets no access to internal Customer/Property/Job management rather than a
+# guessed partial view (deny-by-default, SECURITY.md §2).
+_STAFF_ROLES = frozenset(OrganizationRole) - {OrganizationRole.READ_ONLY_CUSTOMER}
+
+
+def require_staff_role(context: RequestContext = Depends(get_request_context)) -> RequestContext:
+    """FastAPI dependency: 403s any role with no defined product surface yet.
+
+    Explicit and centralized (SECURITY.md §6: "Permissions should be explicit
+    rather than relying on arbitrary role-name checks throughout the
+    codebase") rather than an ad hoc `if context.role == ...` in each handler.
+    """
+    if context.role not in _STAFF_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account does not have access to this resource",
+        )
+    return context

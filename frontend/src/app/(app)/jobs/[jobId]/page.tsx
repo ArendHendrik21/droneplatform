@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
-import type { Job } from "@/lib/types";
+import type { Customer, Job, Property } from "@/lib/types";
 import UploadForm from "./UploadForm";
 import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
+import { updateJob } from "./actions";
 
 export default async function JobDetailPage({
   params,
@@ -23,7 +24,12 @@ export default async function JobDetailPage({
     throw error;
   }
 
-  const { flightSources, flights } = await listJobFlights(jobId);
+  const [{ flightSources, flights }, customers, properties] = await Promise.all([
+    listJobFlights(jobId),
+    backendFetch<Customer[]>("/api/v1/customers"),
+    backendFetch<Property[]>("/api/v1/properties"),
+  ]);
+  const boundUpdate = updateJob.bind(null, jobId);
 
   // The operator thinks in terms of flights, not files (README/UX principle:
   // "Job -> Flights -> Flight -> Source files"). Split the flat file list
@@ -43,6 +49,71 @@ export default async function JobDetailPage({
         <h1 className="mt-1 text-lg font-semibold text-gray-900">{job.reference}</h1>
         <p className="text-sm text-gray-500">Status: {job.status}</p>
       </div>
+
+      <section className="max-w-md">
+        <h2 className="text-sm font-semibold text-gray-900">Job details</h2>
+        <form action={boundUpdate} className="mt-2 space-y-2">
+          <input
+            name="reference"
+            defaultValue={job.reference}
+            required
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          />
+          <div className="flex gap-2">
+            <select
+              name="customer_id"
+              defaultValue={job.customer_id ?? ""}
+              className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+            >
+              <option value="">No customer selected</option>
+              {customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name}
+                </option>
+              ))}
+            </select>
+            <select
+              name="property_id"
+              defaultValue={job.property_id ?? ""}
+              className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+            >
+              <option value="">No property selected</option>
+              {properties.map((property) => (
+                <option key={property.id} value={property.id}>
+                  {property.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <input
+              name="service_requested"
+              defaultValue={job.service_requested ?? ""}
+              placeholder="Service requested"
+              className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+            <input
+              type="date"
+              name="planned_date"
+              defaultValue={job.planned_date ?? ""}
+              className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <textarea
+            name="notes"
+            defaultValue={job.notes ?? ""}
+            rows={2}
+            placeholder="Notes"
+            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+          >
+            Save
+          </button>
+        </form>
+      </section>
 
       <section>
         <h2 className="text-sm font-semibold text-gray-900">Upload flight data</h2>
