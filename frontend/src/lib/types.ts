@@ -109,6 +109,11 @@ export interface FlightReprocessResponse {
 
 export type SourceFormat = "dji_kml" | "dji_kmz" | "xag_kml" | "xag_kmz" | "dji_xlsx" | "unknown";
 
+// PROJECT_SPEC.md §3, §9, §11. Every real upload today is "application"
+// (the MVP fallback PROJECT_SPEC.md §24 permits) - "reconnaissance" is a
+// real value the schema/API already support, not a placeholder.
+export type FlightType = "reconnaissance" | "application";
+
 export type FlightSourceRole = "primary" | "enrichment";
 export type FlightSourceMatchStatus = "matched" | "ambiguous" | "unmatched";
 
@@ -124,6 +129,7 @@ export interface FlightSourceSummary {
 export interface FlightDetail {
   id: string;
   job_id: string;
+  flight_type: FlightType;
   source_format: SourceFormat;
   parser_version: string;
   result_dataset_version: number;
@@ -180,6 +186,7 @@ export interface FlightSourceLink {
 // reuses the same FlightSourceSummary shape as FlightDetail.source_files.
 export interface JobFlightSummary {
   id: string;
+  flight_type: FlightType;
   aircraft_manufacturer: string | null;
   aircraft_model: string | null;
   started_at: string | null;

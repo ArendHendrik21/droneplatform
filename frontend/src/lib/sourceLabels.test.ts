@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeMatchStatus, describeSourceFormat, describeSourceRole } from "./sourceLabels";
+import { describeFlightType, describeMatchStatus, describeSourceFormat, describeSourceRole } from "./sourceLabels";
 
 describe("describeSourceRole", () => {
   it("labels a primary file as the flight log", () => {
@@ -22,6 +22,13 @@ describe("describeMatchStatus", () => {
 
   it("flags unmatched rows as needing review", () => {
     expect(describeMatchStatus("unmatched")).toContain("review");
+  });
+});
+
+describe("describeFlightType", () => {
+  it("labels reconnaissance and application distinctly", () => {
+    expect(describeFlightType("reconnaissance")).toBe("Reconnaissance");
+    expect(describeFlightType("application")).toBe("Application");
   });
 });
 

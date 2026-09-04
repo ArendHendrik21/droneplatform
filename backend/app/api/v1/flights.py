@@ -205,6 +205,7 @@ async def get_flight_detail(
     return FlightDetailResponse(
         id=flight.id,
         job_id=flight.job_id,
+        flight_type=flight.flight_type,
         source_format=flight.source_format,
         parser_version=flight.parser_version,
         result_dataset_version=flight.result_dataset_version,

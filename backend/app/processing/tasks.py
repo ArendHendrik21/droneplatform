@@ -31,6 +31,7 @@ from app.flights.normalization.models import (
 )
 from app.flights.normalization.service import (
     CurrentFlightState,
+    determine_flight_type,
     normalize_flight,
 )
 from app.flights.normalization.service import (
@@ -184,7 +185,10 @@ async def _run_primary_parse(
         field_boundary_geometry_wgs84=parsed.field_boundary_geometry,
         swath_width_m=parsed.swath_width_m,
     )
-    normalized = normalize_flight(parsed, coverage, source_file_id=source_file_id)
+    flight_type = determine_flight_type(parsed)
+    normalized = normalize_flight(
+        parsed, coverage, source_file_id=source_file_id, flight_type=flight_type
+    )
 
     try:
         async with tenant_session(organization_id) as session:

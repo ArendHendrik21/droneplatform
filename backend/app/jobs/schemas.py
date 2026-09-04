@@ -3,6 +3,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from app.flights.normalization.models import FlightType
 from app.flights.schemas import FlightSourceSummary
 from app.jobs.models import JobStatus
 
@@ -74,6 +75,7 @@ class JobFlightSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    flight_type: FlightType
     aircraft_manufacturer: str | None
     aircraft_model: str | None
     started_at: datetime | None

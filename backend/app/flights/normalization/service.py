@@ -7,11 +7,49 @@ common flight model - individual parsers never populate ORM objects directly.
 import uuid
 from dataclasses import dataclass, field
 
-from app.flights.normalization.models import DerivationType
+from app.flights.normalization.models import DerivationType, FlightType
 from app.flights.parsers.base import EnrichmentRow, ParsedFlightData, TrackPoint
 from app.geospatial.coverage import CoverageResult
 
 NORMALIZATION_ALGORITHM_VERSION = 1
+
+# FLIGHT_DATA_SPEC.md §14: only these two warning shapes are application/
+# coverage-specific ("application data unavailable (application flights
+# only)"); every other warning (route/field-boundary/timestamps missing,
+# etc.) applies to both flight types and is never filtered by flight_type.
+_APPLICATION_ONLY_WARNING_PREFIXES = ("coverage_unavailable:",)
+_APPLICATION_ONLY_WARNINGS = frozenset({"application_data_unavailable"})
+
+
+def determine_flight_type(parsed: ParsedFlightData) -> FlightType:
+    """Decide a Flight's flight_type from what the source parser produced.
+
+    FLIGHT_DATA_SPEC.md §7: set "from the source where a source
+    distinguishes survey/mapping tasks from spray/spread tasks, otherwise
+    from operator input". Neither the DJI nor XAG parser
+    (app.flights.parsers.generic.GenericKmlFlightParser, shared by both
+    manufacturer adapters) extracts any field that makes that distinction -
+    there is no "mission type" / "survey vs spray" signal in any DJI Agras
+    or XAG fixture examined so far, and PROJECT_SPEC.md's "Not validated"
+    note (#2, #5) says plainly that what reconnaissance-side source data
+    even looks like is not yet confirmed. Guessing from aircraft model
+    (e.g. "Agras models are always application") or task_type text would be
+    exactly the invented, unverifiable distinction ARCHITECTURE.md §2.4
+    rules out - `parsed` is accepted here, not read, so this stays the one
+    place to wire in a real signal once one exists, without touching call
+    sites.
+
+    No operator-input UI exists yet either (out of scope for this
+    milestone - PROJECT_SPEC.md §24 explicitly does not require one for the
+    first vertical slice). PROJECT_SPEC.md §24 (MVP Boundary) permits
+    exactly the fallback used here: "The first vertical slice may treat
+    every imported flight as flight_type = application ... reconnaissance
+    flights ... build outward afterward." APPLICATION is therefore the only
+    value this can currently return.
+    """
+    del parsed
+    return FlightType.APPLICATION
+
 
 # How far a source-reported Excel duration may differ from the KML-calculated
 # duration before it's worth a quality warning (ADR 0002 decision 3) - not a
@@ -49,9 +87,23 @@ def normalize_flight(
     coverage: CoverageResult,
     *,
     source_file_id: uuid.UUID,
+    flight_type: FlightType,
 ) -> NormalizedFlightResult:
     provenance: list[ProvenanceRecordData] = []
     warnings = list(parsed.warnings) + list(coverage.warnings)
+
+    # FLIGHT_DATA_SPEC.md §7, §12, §13, §14: a reconnaissance flight is not
+    # expected to carry application/coverage data at all, so its absence is
+    # not a quality warning - unlike an application flight, where it is.
+    # field_area_m2/"field_area_unavailable" and route/timestamp warnings
+    # are NOT filtered here: those apply to both flight types (§10 PROJECT_SPEC.md).
+    if flight_type == FlightType.RECONNAISSANCE:
+        warnings = [
+            w
+            for w in warnings
+            if w not in _APPLICATION_ONLY_WARNINGS
+            and not w.startswith(_APPLICATION_ONLY_WARNING_PREFIXES)
+        ]
 
     def source_prov(field_name: str, source_field: str, source_value: str, unit: str | None = None) -> None:
         provenance.append(
@@ -142,6 +194,7 @@ def normalize_flight(
         )
 
     flight_fields = {
+        "flight_type": flight_type,
         "source_format": parsed.source_format,
         "parser_version": parsed.parser_version,
         "aircraft_manufacturer": parsed.aircraft_manufacturer,
@@ -171,6 +224,25 @@ def normalize_flight(
         "source_specific_data": parsed.source_specific_data or None,
         "quality_warnings": sorted(set(warnings)),
     }
+
+    if flight_type == FlightType.RECONNAISSANCE:
+        # FLIGHT_DATA_SPEC.md §7: "reconnaissance flights are not expected to
+        # carry application or coverage data at all" - forced None here
+        # rather than left to incidentally be None, so this holds even if a
+        # future parser path ever produced one of these for a reconnaissance
+        # flight.
+        for reconnaissance_excluded_field in (
+            "application_product",
+            "application_dosage_value",
+            "application_dosage_unit",
+            "application_volume_liters",
+            "covered_area_m2",
+            "coverage_percentage",
+            "uncovered_area_m2",
+            "coverage_geometry",
+            "analysis_algorithm_version",
+        ):
+            flight_fields[reconnaissance_excluded_field] = None
 
     return NormalizedFlightResult(
         flight_fields=flight_fields,

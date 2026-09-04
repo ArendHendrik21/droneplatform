@@ -21,6 +21,18 @@ class DerivationType(enum.StrEnum):
     EXTERNAL_REFERENCE = "external_reference"
 
 
+class FlightType(enum.StrEnum):
+    """PROJECT_SPEC.md §3, §9, §11; FLIGHT_DATA_SPEC.md §7. Determines what a
+    Flight is expected to carry: `application` flights are expected to have
+    application/coverage data (its absence is a quality warning);
+    `reconnaissance` flights are not (see app.flights.normalization.service.
+    determine_flight_type for how this is currently assigned, and why it is
+    always APPLICATION for now)."""
+
+    RECONNAISSANCE = "reconnaissance"
+    APPLICATION = "application"
+
+
 class FlightSourceRole(enum.StrEnum):
     """ADR 0002. PRIMARY defines the flight (geometry/timing) - at most one per
     Flight, always the source of the row with source_row_index = -1.
@@ -72,6 +84,17 @@ class Flight(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
     )
     parser_version: Mapped[str] = mapped_column(String(50), nullable=False)
     result_dataset_version: Mapped[int] = mapped_column(nullable=False, default=1, server_default="1")
+
+    # PROJECT_SPEC.md §3, §9, §11; FLIGHT_DATA_SPEC.md §7. Always explicitly
+    # set by app.flights.normalization.service.normalize_flight - the
+    # server_default only backstops the migration backfill of pre-existing
+    # rows (0009_flight_type.py), it is not a silent runtime fallback.
+    flight_type: Mapped[FlightType] = mapped_column(
+        pg_enum(FlightType, name="flight_type", create_type=False),
+        nullable=False,
+        default=FlightType.APPLICATION,
+        server_default=FlightType.APPLICATION.value,
+    )
 
     # --- aircraft ---
     aircraft_manufacturer: Mapped[str | None] = mapped_column(String(100), nullable=True)

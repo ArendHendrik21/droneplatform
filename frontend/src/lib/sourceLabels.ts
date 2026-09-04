@@ -1,4 +1,4 @@
-import type { FlightSourceMatchStatus, FlightSourceRole, SourceFormat } from "@/lib/types";
+import type { FlightSourceMatchStatus, FlightSourceRole, FlightType, SourceFormat } from "@/lib/types";
 
 // The operator should not need to understand KML/XLSX/parser distinctions -
 // only what a file is *for* (defines a flight vs. adds detail to one) and
@@ -17,6 +17,12 @@ export function describeMatchStatus(status: FlightSourceMatchStatus): string {
     case "unmatched":
       return "Needs review - no matching flight found";
   }
+}
+
+// PROJECT_SPEC.md §3, §9, §11 - what a flight was for, not a source/file
+// distinction, so it gets its own label rather than reusing describeSourceFormat.
+export function describeFlightType(type: FlightType): string {
+  return type === "reconnaissance" ? "Reconnaissance" : "Application";
 }
 
 // Only used as a fallback label while a file is still being identified/parsed

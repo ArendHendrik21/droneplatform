@@ -77,6 +77,8 @@ async def test_full_upload_and_processing_flow_via_http(
     assert detail["aircraft_manufacturer"] == "DJI"
     assert detail["has_route"] is True
     assert detail["field_area_m2"] is not None
+    # PROJECT_SPEC.md §24: the current MVP fallback for every real upload.
+    assert detail["flight_type"] == "application"
 
     map_response = await api_client.get(f"/api/v1/flights/{flight_id}/map", headers=headers)
     assert map_response.status_code == 200

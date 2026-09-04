@@ -4,7 +4,7 @@ import type { FeatureCollection } from "geojson";
 import { backendFetch, BackendError } from "@/lib/backend";
 import type { DerivationType, FlightDetail, Job, JobFlightSourceSummary, ProvenanceEntry } from "@/lib/types";
 import { describeQualityWarning } from "@/lib/qualityWarnings";
-import { describeMatchStatus, describeSourceRole } from "@/lib/sourceLabels";
+import { describeFlightType, describeMatchStatus, describeSourceRole } from "@/lib/sourceLabels";
 import FlightMap from "@/components/FlightMap";
 import DataValue from "@/components/DataValue";
 import ReprocessControl from "./ReprocessControl";
@@ -76,6 +76,10 @@ export default async function FlightDetailPage({
             </h1>
             <p className="text-sm text-gray-500">
               {flight.started_at ? new Date(flight.started_at).toLocaleString() : "Date unknown"}
+              {" · "}
+              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+                {describeFlightType(flight.flight_type)}
+              </span>
             </p>
           </div>
           <ReprocessControl

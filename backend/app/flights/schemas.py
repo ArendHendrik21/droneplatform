@@ -4,7 +4,12 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.flights.ingestion.models import SourceFormat
-from app.flights.normalization.models import DerivationType, FlightSourceMatchStatus, FlightSourceRole
+from app.flights.normalization.models import (
+    DerivationType,
+    FlightSourceMatchStatus,
+    FlightSourceRole,
+    FlightType,
+)
 from app.processing.models import FlightProcessingStage, ProcessingRunStatus
 
 
@@ -68,6 +73,7 @@ class FlightDetailResponse(BaseModel):
 
     id: uuid.UUID
     job_id: uuid.UUID
+    flight_type: FlightType
     source_format: SourceFormat
     parser_version: str
     result_dataset_version: int

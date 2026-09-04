@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
+import { describeFlightType } from "@/lib/sourceLabels";
 import type { Customer, Job, Property } from "@/lib/types";
 import UploadForm from "./UploadForm";
 import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
@@ -145,6 +146,8 @@ export default async function JobDetailPage({
                   </Link>
                   <p className="text-xs text-gray-500">
                     {flight.started_at ? new Date(flight.started_at).toLocaleString() : "Date unknown"}
+                    {" · "}
+                    {describeFlightType(flight.flight_type)}
                     {flight.source_files.length > 1 && ` · ${flight.source_files.length} files`}
                   </p>
                 </div>

@@ -259,6 +259,7 @@ async def list_job_flights(
     return [
         JobFlightSummary(
             id=flight.id,
+            flight_type=flight.flight_type,
             aircraft_manufacturer=flight.aircraft_manufacturer,
             aircraft_model=flight.aircraft_model,
             started_at=flight.started_at,
