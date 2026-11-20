@@ -156,6 +156,11 @@ The application must never execute files contained in a drone archive.
 
 ## 7. Normalized Flight Model
 
+Every Flight has a `flight_type`, either `reconnaissance` or `application` (see PROJECT_SPEC.md §3, §9, §11). This is set at import time — from the source where a source distinguishes survey/mapping tasks from spray/spread tasks, otherwise from operator input — and determines which parts of the model below are expected to be populated:
+
+- `application` flights are expected to carry `application` and `coverage` data (§12, §13). Their absence is a data-quality warning (§14).
+- `reconnaissance` flights are not expected to carry `application` or `coverage` data at all; its absence on a `reconnaissance` flight is not a data-quality warning. A `reconnaissance` flight instead produces derived imagery layers, tracked outside this normalized model (see PROJECT_SPEC.md §12a) and linked back to the Flight as their source.
+
 The normalized model should contain, where available:
 
 ```text
@@ -165,6 +170,8 @@ Flight
 │   ├── source_file_id
 │   ├── source_type
 │   └── source_version
+│
+├── flight_type (reconnaissance | application)
 │
 ├── ownership
 │   ├── organization_id
@@ -187,14 +194,16 @@ Flight
 │   ├── route
 │   ├── points where available
 │   ├── field boundary
-│   └── coverage
+│   └── coverage                      (application flights only)
 │
 ├── task
 │   ├── task type
 │   ├── task metadata
 │   └── source-specific metadata
 │
-├── application
+├── application                        (application flights only - §13; see also
+│                                        PROJECT_SPEC.md §13a for the separate,
+│                                        job-level legal treatment record)
 │   ├── product
 │   ├── dosage
 │   ├── volume
@@ -311,7 +320,7 @@ Route geometry must not be interpreted as application coverage automatically.
 
 ## 12. Coverage
 
-Coverage is a calculated concept unless the source explicitly provides authoritative coverage geometry.
+Coverage applies to `application` flights only (§7). It is a calculated concept unless the source explicitly provides authoritative coverage geometry. `reconnaissance` flights do not produce coverage; a missing coverage result on a `reconnaissance` flight is expected, not a quality warning (§14).
 
 The calculation must define:
 - source geometry
@@ -339,7 +348,7 @@ If required assumptions are unavailable, the system should report that coverage 
 
 ## 13. Application Data
 
-Application information must only be shown when actually supported by the source.
+Application information must only be shown when actually supported by the source, and applies to `application` flights only (§7).
 
 Possible values:
 - product
@@ -354,6 +363,8 @@ The system must preserve source units and convert only with explicit rules.
 
 A missing dosage must remain missing.
 
+**This section describes what an individual flight's source file reports about the application it performed — it is not the legally required treatment record.** Most of the fields Commission Implementing Regulation (EU) 2023/564 requires (authorisation number, growth stage/BBCH, parcel reference, start time as a regulatory record rather than a telemetry timestamp) never appear in a drone export at all; they are entered at the job level or inherited from job/customer/property data. That job-level record is `Application`, defined in PROJECT_SPEC.md §13a, and it is a separate object from the per-flight data described here — a flight may contribute some of its fields (e.g. measured volume) as one provenance source among several.
+
 ---
 
 ## 14. Flight Quality
@@ -365,20 +376,20 @@ Possible warnings:
 - route missing
 - timestamps missing
 - field boundary missing
-- application data unavailable
+- application data unavailable (application flights only — §7, §13)
 - unsupported source element
 - invalid coordinate
 - incomplete telemetry
 - conflicting metadata
 - low-confidence inferred value
 
-Quality warnings should not automatically invalidate a flight unless a minimum required field is absent.
+Quality warnings should not automatically invalidate a flight unless a minimum required field is absent. Absence of application/coverage data on a `reconnaissance` flight is never a warning (§7, §12, §13).
 
 ---
 
 ## 15. Provenance Model
 
-This is the **canonical provenance schema** for the entire platform, referenced from ARCHITECTURE.md §14. There is exactly one provenance structure; it is not redefined elsewhere. It applies to any important derived, imported or user-entered value — flight data and beyond (e.g. quote line items, compliance results).
+This is the **canonical provenance schema** for the entire platform, referenced from ARCHITECTURE.md §14. There is exactly one provenance structure; it is not redefined elsewhere. It applies to any important derived, imported or user-entered value — flight data and beyond (e.g. quote line items, compliance results, the PROJECT_SPEC.md §13a Application record).
 
 Conceptual structure:
 

@@ -66,6 +66,8 @@ Real DJI/XAG demo files are regression fixtures for the flight-data pipeline.
 
 Compliance and legal information must be source-based and versioned. AI-generated text must never independently determine whether an operation is legally permitted.
 
+This principle extends to observations (§7, PROJECT_SPEC.md §3a): a system-generated observation is a proposal, not a fact, until a user accepts it and is recorded as its signer. The system may measure and flag deviations; it must not independently diagnose a cause.
+
 ---
 
 ## 3. High-Level System
@@ -103,6 +105,7 @@ Compliance and legal information must be source-based and versioned. AI-generate
 External/managed infrastructure:
 - Supabase: managed PostgreSQL, Auth and Storage
 - Map tile/data provider: replaceable
+- Imagery processing engine: self-hosted, replaceable (§10a)
 - Future DJI/API integrations: replaceable adapters
 ```
 
@@ -138,12 +141,17 @@ External/managed infrastructure:
 - pyproj
 - PostGIS spatial functions
 
+### Imagery processing
+
+- Self-hosted, OpenDroneMap-family engine (ODM/NodeODM or the ODX/NodeODX fork — §10a; the specific fork is an ADR decision, not implied by this line)
+- Runs as a Celery task via the engine's REST API, output written through the existing `StorageService` (§11)
+
 ### Background processing
 
 - Redis 7.x
 - Celery 5.x
 
-Redis and Celery are part of the production architecture from the first commit, not a later upgrade path for a synchronous prototype. Long-running, resource-intensive, independently retryable, or otherwise request-unsuitable work (flight parsing, ZIP/KMZ extraction, geospatial/coverage calculation, report/PDF generation, bulk imports, external synchronization) always runs as a Celery task, never inline in the HTTP request handler — including in the first vertical slice (§17, §18). The initial deployment may run a single worker process; the code path does not change when more workers are added later.
+Redis and Celery are part of the production architecture from the first commit, not a later upgrade path for a synchronous prototype. Long-running, resource-intensive, independently retryable, or otherwise request-unsuitable work (flight parsing, ZIP/KMZ extraction, geospatial/coverage calculation, imagery processing, report/PDF generation, bulk imports, external synchronization) always runs as a Celery task, never inline in the HTTP request handler — including in the first vertical slice (§17, §18). The initial deployment may run a single worker process; the code path does not change when more workers are added later.
 
 ### Authentication
 
@@ -219,6 +227,8 @@ Map layers should be independently controllable, for example:
 - flight route
 - calculated coverage
 - application data
+- imagery/derived layers (orthomosaic, elevation model, index — §10a)
+- observations, plotted at their location (§7)
 - environmental layers
 - legal/compliance zones
 
@@ -272,6 +282,8 @@ backend/
 │   │   │   └── xag/
 │   │   ├── normalization/
 │   │   └── analysis/
+│   ├── imagery/           # imagery/ProcessedLayer pipeline (§10a)
+│   ├── observations/       # Observation domain (§7)
 │   ├── geospatial/
 │   ├── compliance/
 │   ├── reports/
@@ -301,6 +313,8 @@ Customer/company/person records.
 ### Properties
 Fields, parcels and relevant geographic objects.
 
+A property's boundary is versioned, not a single fixed geometry. `PropertyBoundary` is a distinct record from `Property`: geometry, `valid_from`, `valid_to`, source (drawn, imported from KML, imported from an official parcel registry), `created_by`. A geospatial analysis always references the boundary version in force on the flight date being analyzed (§12), never the current boundary — see PROJECT_SPEC.md §5 for the product-level rationale (an old flight recalculated against a newer boundary would silently change historical coverage figures already delivered in a report).
+
 ### Jobs
 The central business object representing an operational assignment.
 
@@ -308,7 +322,12 @@ The central business object representing an operational assignment.
 Commercial quotation information.
 
 ### Flights
-Imported and normalized drone flight information.
+Imported and normalized drone flight information. A flight has a `flight_type` — `reconnaissance` or `application` — which determines what data it is expected to carry; see FLIGHT_DATA_SPEC.md §7. Imagery produced by a reconnaissance flight is processed into derived layers (§10a), not stored as part of the normalized flight model itself.
+
+### Observations
+Findings tied to a location on a property, distinct from a flight or a report. An observation has a geometry, an origin (`system_proposed`, `operator_manual`, `derived_from_analysis`), a status (`proposed`, `accepted`, `amended`, `rejected`), and — once accepted — a signer. It may link to the derived imagery layer it was identified from (§10a) and to a follow-up flight/application that resulted from it. See PROJECT_SPEC.md §3a for the full field list and product rules.
+
+A system-generated observation is created as `proposed` and does not carry legal/reporting weight until a user accepts it (§2.8). This domain has no direct source-file ingestion path of its own — it is populated either by a user, or by analysis logic running against flight/imagery data, but never presented to a customer without a human-accepted status.
 
 ### Documents
 Uploaded and generated files.
@@ -323,7 +342,7 @@ Shared spatial calculations and GIS services.
 Legal/regulatory/environmental information and checks.
 
 ### Reports
-Customer-facing and internal reports.
+Customer-facing and internal reports. A report is one of two views generated from a job's data — an internal view and a customer view — and its delivery to a customer is itself a recorded, immutable event (§23; PROJECT_SPEC.md §15).
 
 ### Audit
 Immutable/restricted history of important actions.
@@ -347,7 +366,7 @@ Job / Assignment
    +--> Compliance checks
    |
    v
-Actual flight
+Actual flight(s) — reconnaissance and/or application
    |
    v
 Flight data upload/sync
@@ -362,18 +381,20 @@ Parsing
 Normalization
    |
    v
-Geospatial analysis
+Geospatial analysis / imagery processing
    |
-   +--> Coverage
+   +--> Coverage (application flights)
    +--> Flight statistics
    +--> Application analysis where supported
+   +--> Derived imagery layers (reconnaissance flights, §10a)
+   +--> Observations (proposed, then accepted/amended/rejected, §7)
    +--> Data completeness
    +--> Discrepancies
    |
    v
 Interactive map
    |
-   +--> Customer report
+   +--> Customer report (delivery recorded, §23)
    +--> Technical export
    +--> Other documents
    |
@@ -464,6 +485,64 @@ Every processing run should record the parser/software version used.
 
 ---
 
+## 10a. Imagery Processing Architecture
+
+A `reconnaissance` flight (§7, §9) produces still imagery, which must be processed into georeferenced layers before it is useful on the map or as input to an observation.
+
+`ProcessedLayer`:
+
+```text
+ProcessedLayer
+├── id
+├── organization_id
+├── flight_id            (the reconnaissance flight it was derived from)
+├── kind                  (orthomosaic | elevation_model | index (e.g. NDVI) |
+│                          application_track | coverage_polygon)
+├── raster_ref / geometry_ref
+├── captured_at
+├── processing_engine
+├── processing_engine_version
+├── parameters             (stored so a result is reproducible)
+└── provenance               (§14)
+```
+
+### Pipeline
+
+```text
+Reconnaissance flight images (still, geotagged)
+  |
+  v
+ProcessingRun created (task_type = "imagery_process", §17)
+  |
+  v
+Celery task queues the run against the processing engine's REST API
+  |
+  v
+Engine produces orthomosaic / elevation model / index layer(s)
+  |
+  v
+Result written to object storage via StorageService (§11)
+  |
+  v
+ProcessedLayer record(s) created, linked to the source Flight
+```
+
+Processing runs in-house and self-hosted, through an OpenDroneMap-family engine (an ODM/NodeODM-class REST API), so that no imagery leaves EU infrastructure and no third-party desktop tool sits in the operator's workflow (SECURITY.md §22). Importing an already-processed orthomosaic from other software must also be supported as an alternative input path; in-house processing is the default, not the only option.
+
+### Decisions and constraints
+
+- **Fork choice is an ADR (§30), not an implementation detail.** The OpenDroneMap project split into two parallel forks in April 2026 (ODM/NodeODM/ClusterODM versus ODX/NodeODX/ClusterODX). Pick one deliberately and record the reasoning; do not let this be decided implicitly by whichever package happens to get installed first.
+- **Input requirement:** images must be still, with embedded GPS coordinates. Without geotags, ground control points are required. Validate this at upload time and fail with a specific, useful error rather than a generic processing failure.
+- **Output quality requires parameter tuning per crop type.** The `parameters` field above exists so a given layer's settings are known and a result can be reproduced or re-tuned, not just regenerated with defaults.
+
+### Relationship to other domains
+
+- A `ProcessedLayer` may be the source an observation (§7) was identified from.
+- Imagery processing is a `ProcessingRun` like flight parsing (§17); it is retried, tracked and audited through the same mechanism, not a separate one.
+- `ProcessedLayer` is additive to the normalized flight model (FLIGHT_DATA_SPEC.md §7) — a `reconnaissance` flight's absence of `application`/`coverage` data is expected, not a quality warning, precisely because its output lives here instead.
+
+---
+
 ## 11. Raw Files and Object Storage
 
 Original source files and generated documents live in object storage, not PostgreSQL.
@@ -477,6 +556,7 @@ Examples:
 - customer documents
 - generated reports
 - invoices
+- reconnaissance imagery and processed layers (§10a)
 
 The database stores metadata and references.
 
@@ -526,18 +606,24 @@ Organization
   +-- Customers
   |
   +-- Properties (organization-owned)
+  |     |
+  |     +-- PropertyBoundaries (versioned, §7)
   |
   +-- Jobs (references exactly one Customer and one Property)
         |
-        +-- Flights
+        +-- Flights (flight_type: reconnaissance | application)
         |     |
         |     +-- ProcessingRuns
         |     +-- FlightSourceLinks (a Flight may have one primary source
-        |           file and several enrichment source files - FLIGHT_DATA_SPEC.md
-        |           §2a; docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md)
+        |     |     file and several enrichment source files - FLIGHT_DATA_SPEC.md
+        |     |     §2a; docs/adr/0002-multi-source-flight-and-xlsx-enrichment.md)
+        |     +-- ProcessedLayers (reconnaissance flights, §10a)
         |
+        +-- Observations (§7, may link to a ProcessedLayer and/or a follow-up Flight)
         +-- Documents
         +-- Quotes
+        +-- Reports
+        |     +-- ReportDeliveries (§23)
         +-- Invoices
 ```
 
@@ -558,12 +644,16 @@ Most organization-owned records must have an explicit organization relationship.
 Every organization-owned table must have an explicit, non-nullable `organization_id` column. This applies to, at minimum:
 - customers
 - properties
+- property boundaries
 - jobs
 - flights
 - flight source files
 - processing runs
+- processed layers
+- observations
 - documents
 - reports
+- report deliveries
 - quotes
 - invoices
 - audit records
@@ -638,7 +728,7 @@ source_format: DJI_KML
 # presentation layer renders this as 4.76 ha; ha is never the stored unit
 ```
 
-This is essential for customer trust, debugging and future audit/legal use. Do not create a second, differently-shaped provenance structure elsewhere in the codebase or documentation — extend the canonical schema instead.
+This is essential for customer trust, debugging and future audit/legal use. Do not create a second, differently-shaped provenance structure elsewhere in the codebase or documentation — extend the canonical schema instead. This includes the PROJECT_SPEC.md §13a Application record and ProcessedLayer parameters (§10a).
 
 ---
 
@@ -674,6 +764,7 @@ Coordinate reference systems must be explicit. The system must not silently assu
 - Geometries are **stored** in WGS84 (EPSG:4326) — the CRS KML/GPS sources natively provide — so raw data is preserved without lossy reprojection on ingest.
 - Area, distance and coverage **calculations** are performed after transforming the relevant geometry into an appropriate projected metric CRS selected per job, using the field's centroid longitude to pick the correct UTM zone (EPSG:326xx north / 327xx south). This keeps planar-geometry error negligible at the size of a single field or flight, without hard-coding one national grid.
 - The calculation CRS (EPSG code) used for a given derived value is recorded in that value's provenance record (§14; FLIGHT_DATA_SPEC.md §15) so results remain reproducible and auditable.
+- A coverage or comparison calculation involving a Property must resolve the `PropertyBoundary` version valid on the relevant flight's date (§7), not the current boundary.
 - See FLIGHT_DATA_SPEC.md §10 for the parser/normalization-level detail of this rule.
 
 ---
@@ -688,6 +779,8 @@ Possible layers:
 - calculated coverage
 - application rate
 - application/flow data
+- imagery/derived layers (§10a)
+- observations (§7)
 - environmental information
 - legal/compliance zones
 
@@ -710,15 +803,16 @@ Long-running operations must use background workers where appropriate.
 
 ### Terminology: Job vs. ProcessingRun
 
-"Job" is reserved exclusively for the business/operational assignment defined in PROJECT_SPEC.md §3 (customer, property, quote, flights, invoice, etc.). A background/async unit of work (Celery task execution, flight parsing attempt, report generation attempt) is called a **ProcessingRun**, never a "job," to avoid collision with the business entity.
+"Job" is reserved exclusively for the business/operational assignment defined in PROJECT_SPEC.md §3 (customer, property, quote, flights, invoice, etc.). A background/async unit of work (Celery task execution, flight parsing attempt, imagery processing attempt, report generation attempt) is called a **ProcessingRun**, never a "job," to avoid collision with the business entity.
 
-`ProcessingRun` is a single cross-domain entity used by every kind of background execution — flight parsing is its first and primary use case, but report generation, bulk imports and future async work reuse the same table/model rather than each domain inventing its own status-tracking mechanism. A `ProcessingRun` record has, at minimum:
+`ProcessingRun` is a single cross-domain entity used by every kind of background execution — flight parsing is its first and primary use case, but imagery processing (§10a), report generation, bulk imports and future async work reuse the same table/model rather than each domain inventing its own status-tracking mechanism. A `ProcessingRun` record has, at minimum:
 
 ```text
 ProcessingRun
 ├── id
 ├── organization_id        (tenant scope, §13)
-├── task_type               (e.g. "flight_parse", "report_generate", "bulk_import")
+├── task_type               (e.g. "flight_parse", "imagery_process", "report_generate",
+│                            "bulk_import")
 ├── status                   (PENDING | RUNNING | SUCCEEDED | FAILED | RETRYING)
 ├── attempt                   (retry counter)
 ├── max_attempts
@@ -743,6 +837,7 @@ Examples:
 - flight normalization
 - geospatial analysis
 - coverage calculations
+- imagery processing (§10a)
 - PDF/report generation
 - bulk imports
 - external synchronization
@@ -869,8 +964,11 @@ Examples:
 - file upload
 - flight import
 - flight reprocessing
+- imagery processing (§10a)
+- observation accepted/amended/rejected (§7)
 - compliance check execution
 - report generation
+- report delivery (§23)
 - document creation/deletion
 - invoice changes
 - permission changes
@@ -917,7 +1015,7 @@ Reports are generated from persisted structured data.
 
 The report generator must not independently recalculate business-critical values using hidden logic.
 
-Customer reports should be derived from the same normalized/analysis data shown in the application.
+Customer reports should be derived from the same normalized/analysis data shown in the application, and are one of two views over the same underlying job data — an internal view showing every finding, and a customer view that may omit detail but must never contradict the internal view (PROJECT_SPEC.md §15).
 
 Outputs may include:
 - customer PDF
@@ -926,6 +1024,8 @@ Outputs may include:
 - source-data package
 
 The interactive web application remains the primary rich presentation.
+
+**Sending a report is a recorded, immutable event**, not merely a generated file. A `ReportDelivery` record captures: the frozen report version delivered, `sent_at`, recipient, channel, a link, the link's expiry, and `opened_at` once known. Once sent, a report version is never edited in place — a correction produces a new report version and a new `ReportDelivery`, and both remain visible in the job's history. Delivery links follow the signed-URL rules in SECURITY.md §12. This is what makes the legal delivery deadline in PROJECT_SPEC.md §13a provable after the fact, not just a process the operator is trusted to have followed.
 
 ---
 
@@ -1053,6 +1153,8 @@ Claude Code and other coding agents must follow these rules:
 16. Do not duplicate business logic between frontend and backend; the backend/domain layer is authoritative (§5).
 17. Do not perform unrelated refactors while implementing a feature (TESTING.md §22).
 18. Do not write speculative code for capabilities not yet required by the current milestone (§18 PROJECT_SPEC.md).
+19. Do not let a system-generated observation reach a customer-facing surface without a recorded human acceptance (§2.8, §7).
+20. Do not pick or switch the imagery-processing engine fork (§10a) without recording an ADR (§30).
 
 ---
 
@@ -1114,6 +1216,7 @@ Do not introduce these without a concrete requirement:
 - distributed event bus
 - AI agent deciding legal compliance
 - fully automated pesticide/legal recommendations
+- AI agent diagnosing crop condition from imagery (§7 — the system measures and flags; a human names the cause)
 
 The architecture must remain capable of supporting these later if the product genuinely requires them, but they are not prerequisites for the initial production system.
 

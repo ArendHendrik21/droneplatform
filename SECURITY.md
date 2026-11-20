@@ -75,12 +75,16 @@ Organization data must be isolated.
 A user from organization A must never be able to access organization B's:
 - customers
 - properties
+- property boundaries
 - jobs
 - flights
 - flight source files
 - processing runs
+- processed layers (imagery/orthomosaic/index outputs, ARCHITECTURE.md §10a)
+- observations
 - documents
 - reports
+- report deliveries
 - quotes
 - invoices
 - audit records
@@ -149,6 +153,8 @@ Controls must include:
 
 Never trust a filename extension alone.
 
+This applies equally to reconnaissance imagery uploaded for processing (ARCHITECTURE.md §10a): still images are untrusted input like any other upload, subject to the same size, MIME and content validation before they reach the processing engine.
+
 ---
 
 ## 9. XML/KML Security
@@ -210,6 +216,10 @@ Use:
 
 Do not expose permanent public URLs for private customer documents.
 
+A shared customer report link is a specific case of this rule, not an exception to it. A `ReportDelivery` link (ARCHITECTURE.md §23; PROJECT_SPEC.md §15) is a short-lived, signed URL with an explicit expiry, scoped to the one report version it was issued for — never a permanent or guessable public URL, and never the same signed-URL mechanism used for internal operator access without its own expiry and audit trail (§14).
+
+Processed imagery layers (orthomosaics, elevation models, index layers — ARCHITECTURE.md §10a) follow the same private-by-default rule as any other source file or document; they are not made public merely because they are derived rather than uploaded.
+
 ---
 
 ## 13. Data Integrity
@@ -225,6 +235,8 @@ The system should preserve:
 
 Do not overwrite original source files during processing.
 
+A `ProcessedLayer` (ARCHITECTURE.md §10a) is derived data, not a source file, but its processing parameters must still be preserved so a result is reproducible and its provenance (ARCHITECTURE.md §14) can be traced back to the reconnaissance flight and images it came from.
+
 ---
 
 ## 14. Audit Logging
@@ -238,7 +250,10 @@ Examples:
 - file upload
 - file deletion
 - flight processing
+- imagery processing (ARCHITECTURE.md §10a)
+- observation accepted, amended or rejected, and by whom (ARCHITECTURE.md §7)
 - report generation
+- report delivery: sent, and opened where known (ARCHITECTURE.md §23)
 - invoice changes
 - document access where appropriate
 - administrative changes
@@ -309,6 +324,8 @@ reasonably current.
 
 Security-critical updates should be evaluated promptly.
 
+The self-hosted imagery-processing engine (ARCHITECTURE.md §10a) is in-scope infrastructure like any other dependency: its container image and the chosen fork (ODM/NodeODM or ODX/NodeODX) are kept reasonably current, and a fork switch follows the ADR requirement in ARCHITECTURE.md §29.
+
 ---
 
 ## 19. Production Configuration
@@ -361,6 +378,8 @@ All legal/compliance information should identify:
 - jurisdiction
 - effective date where available
 
+The same discipline applies to observations (ARCHITECTURE.md §7; PROJECT_SPEC.md §3a): the system may report a measured value or a statistical deviation, but must not independently name a disease, pest or other cause. A causal explanation is a human judgement and requires a recorded signer, not a system-generated claim.
+
 ---
 
 ## 22. Data Protection and Retention (GDPR)
@@ -375,6 +394,7 @@ The platform targets EU-based agricultural drone operators and stores personal d
 ### Data residency
 
 - Production infrastructure (managed PostgreSQL/Supabase project region, object storage region, map tile/data providers) must be EU-hosted by default. Any exception (e.g. a non-EU map/weather provider) must be documented and, where personal or precise location data is involved, backed by a valid transfer mechanism (e.g. SCCs).
+- The imagery-processing engine (ARCHITECTURE.md §10a) is self-hosted specifically so that reconnaissance imagery, which can contain identifiable property and operational detail, never leaves EU infrastructure as a side effect of using a third-party processing service. This is a data-residency requirement, not only a cost or dependency choice.
 
 ### Data minimization
 
@@ -393,13 +413,17 @@ A drone source file may report the pilot/operator's name (e.g. the DJI Excel enr
 ### Retention periods (defaults — confirm against the operator's actual jurisdiction before production launch)
 
 - **Financial records** (invoices, quotes accepted into a job): retained a minimum of 7 years, per typical NL/EU tax record-keeping requirements. Not eligible for early erasure of financial content; personal identifiers within them may still be anonymized on request where the identifier itself is not required by tax law.
-- **Operational records** (flights, reports, source files, maps): retained for the life of the organization's account by default, since operators may need historical records for their own customers/compliance. Deletable on an organization's explicit request, subject to the financial-record floor above where invoices reference the same job.
+- **Operational records** (flights, reports, source files, maps, processed imagery layers, observations): retained for the life of the organization's account by default, since operators may need historical records for their own customers/compliance. Deletable on an organization's explicit request, subject to the financial-record floor above where invoices reference the same job.
 - **Audit logs**: retained for a minimum of 1 year for security/incident-investigation purposes; personal identifiers within them follow the erasure rule above rather than deletion (§14).
 - Retention periods are configuration, not hard-coded constants, so they can be adjusted per legal advice without a code change.
 
 ### Sub-processors
 
-- Any third party that processes personal data on the platform's behalf (Supabase, object storage provider, map/tile provider, error-tracking/observability vendor) requires a Data Processing Agreement (DPA) before production use. Maintain a list of active sub-processors.
+- Any third party that processes personal data on the platform's behalf (Supabase, object storage provider, map/tile provider, error-tracking/observability vendor) requires a Data Processing Agreement (DPA) before production use. Maintain a list of active sub-processors. The self-hosted imagery-processing engine (ARCHITECTURE.md §10a) is infrastructure the organization itself runs, not a sub-processor, precisely because it is self-hosted; if a managed/hosted alternative is ever used instead, it must be added to this list and assessed under this section like any other sub-processor.
+
+### Portability beyond GDPR export
+
+The data-subject export described above is scoped to *personal* data about one identifiable individual. It is not the same thing as, and does not substitute for, full-dossier portability: an organization's ability to export its complete dossier — raw source files, derived imagery layers, observations, reports, quotes, invoices, audit history — in open formats, at any time, without assistance. That broader commercial and regulatory commitment is defined in PROJECT_SPEC.md §22, driven by the Data Act (Regulation (EU) 2023/2854) rather than GDPR, and applies regardless of whether the exported data is personal.
 
 ### Breach notification
 
@@ -418,6 +442,8 @@ AI coding agents must not:
 - silently change permission logic
 - generate legal rules from general model knowledge
 - fabricate missing drone data
+- let a system-generated observation reach a customer-facing surface without a recorded human acceptance (§21; ARCHITECTURE.md §2.8, §7)
+- switch or introduce an imagery-processing engine fork without an ADR (§18; ARCHITECTURE.md §29)
 
 Any security-sensitive architectural change requires explicit review.
 

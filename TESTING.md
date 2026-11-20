@@ -73,6 +73,7 @@ For each parser verify:
 - timestamps
 - geometry
 - warnings
+- correct `flight_type` assignment (`reconnaissance` vs `application`, FLIGHT_DATA_SPEC.md §7) where the source distinguishes the two; where it does not, that the flight is left for operator classification rather than guessed
 
 ---
 
@@ -103,10 +104,11 @@ If a parser changes, the existing files must continue to produce compatible norm
 For each fixture, maintain expected facts such as:
 
 - detected source
+- `flight_type` (FLIGHT_DATA_SPEC.md §7)
 - presence of route
 - timestamp availability
 - task metadata availability
-- application metadata availability
+- application metadata availability (expected present for `application` fixtures, expected absent — not a warning — for `reconnaissance` fixtures, §14 below)
 - geometry type
 - expected warnings
 - expected units
@@ -138,6 +140,7 @@ Tests must verify:
 - buffers
 - coverage
 - CRS transformations
+- that a coverage calculation for a given flight resolves and uses the `PropertyBoundary` version valid on that flight's date (ARCHITECTURE.md §7, §15), not the property's current boundary — verify with a property that has at least two boundary versions with different geometries and confirm an old flight's coverage is unaffected by a later boundary change
 
 Never test geographic calculations only by checking that a number is non-null.
 
@@ -154,10 +157,25 @@ Integration tests should verify:
 - spatial columns/indexes
 - document metadata
 - audit records, including that the database role cannot UPDATE/DELETE an existing audit row (append-only enforcement, SECURITY.md §14)
+- `PropertyBoundary` versioning: creating a new version does not modify or delete a prior version, and each version's `valid_from`/`valid_to` correctly bounds it (ARCHITECTURE.md §7)
+- the quoted/executed/invoiced comparison (PROJECT_SPEC.md §18) correctly reflects underlying Quote, Flight/coverage and Invoice records, and correctly flags a difference when one exists
 
 Use an isolated test database.
 
 Never use production data in automated tests.
+
+---
+
+## 9a. Observation Tests
+
+Observations (ARCHITECTURE.md §7; PROJECT_SPEC.md §3a) have accountability rules that must be enforced in code, not only documented. Test:
+
+- a system-generated observation is created with status `proposed` and no `signed_by` — never `accepted` by default
+- an observation only transitions to `accepted`/`amended`/`rejected` through an explicit authenticated user action, which records `signed_by` and `signed_at`
+- a `proposed` observation is retrievable through internal/operator-facing endpoints but is excluded from any customer-facing report or export (§13a below) until accepted
+- an observation's category/description field rejects or flags disease/pest/cause-style language when its origin is `system_proposed` — the system proposes a measurement or deviation, not a diagnosis (SECURITY.md §21)
+- an observation correctly links to its source `ProcessedLayer` and, where applicable, to the follow-up flight/application that resulted from it
+- observations for a given property remain queryable across seasons/years
 
 ---
 
@@ -174,6 +192,7 @@ Test:
 - processing status
 - pagination
 - data subject export/erasure requests (SECURITY.md §22): export returns the expected personal data, erasure anonymizes personal identifiers while preserving records under legal retention (e.g. invoices, audit logs)
+- full-dossier export (PROJECT_SPEC.md §22; SECURITY.md §22 "Portability beyond GDPR export"): an organization's export includes source files, derived imagery layers, observations, reports, quotes, invoices and audit history, in the stated open formats
 
 A test should confirm that a user from organization A cannot retrieve organization B's job even if the ID is known.
 
@@ -193,6 +212,7 @@ Test:
 - duplicate checksum uploaded to the same job (rejected by default, existing file/ProcessingRun referenced; explicit reprocess/force-reupload overrides work as designed in FLIGHT_DATA_SPEC.md §18)
 - duplicate checksum uploaded to a different job in the same organization (allowed, non-blocking warning surfaced)
 - processing failure
+- reconnaissance images without embedded GPS coordinates are rejected at upload with a specific, actionable error (ARCHITECTURE.md §10a), not a generic processing failure
 
 The original uploaded file must remain available after processing failure.
 
@@ -208,6 +228,7 @@ Test:
 - idempotency (duplicate-upload behavior per §11 above)
 - status updates
 - worker/database interaction
+- `task_type = "imagery_process"` runs (ARCHITECTURE.md §10a): a successful run produces the expected `ProcessedLayer` record(s) with `processing_engine`, `processing_engine_version` and `parameters` populated; a failed run leaves no partial/corrupted `ProcessedLayer` and does not leave the `ProcessingRun` falsely marked as succeeded
 
 A failed worker must not leave a ProcessingRun falsely marked as completed, and must not leave the business Job in an inconsistent state.
 
@@ -226,8 +247,24 @@ Verify:
 - unavailable values
 - maps
 - document metadata
+- accepted observations are included where relevant; `proposed`/`rejected` observations never appear
+- the job-level `Application` record (PROJECT_SPEC.md §13a) renders with correct provenance per field (flight-derived vs job-inherited vs operator-entered), distinct from the per-flight application data described in FLIGHT_DATA_SPEC.md §13
 
 Important: report tests must ensure missing values are not rendered as zero or fabricated information.
+
+**Internal/customer consistency:** for a given job, generate both the internal view and the customer report and assert that every finding present in the customer report also appears, in substance, in the internal view — the customer report must never state something the internal view does not support (PROJECT_SPEC.md §15). Separately assert that the internal view may legitimately contain findings the customer report omits.
+
+---
+
+## 13a. Report Delivery Tests
+
+Test the `ReportDelivery` event (ARCHITECTURE.md §23; PROJECT_SPEC.md §15) as its own unit, not only as a side effect of report generation:
+
+- sending a report creates a `ReportDelivery` recording the frozen report version, recipient, channel, `sent_at`, link and link expiry
+- the delivered report version is immutable: attempting to alter a report after its `ReportDelivery` exists either fails or produces a new version with a new `ReportDelivery`, never an in-place edit
+- both the original and a corrected delivery remain visible in the job's history after a correction
+- the delivery link is a short-lived signed URL scoped to that one report version (SECURITY.md §12); it stops resolving after its recorded expiry
+- `opened_at` is recorded when the link is used, and is not required for the delivery to be considered valid evidence of sending
 
 ---
 
@@ -256,8 +293,12 @@ View flight information
   ↓
 Generate report
   ↓
+Send report (ReportDelivery created)
+  ↓
 Download/view report
 ```
+
+A secondary end-to-end flow should exercise the reconnaissance path where it is in scope for the milestone being tested: upload reconnaissance images, wait for imagery processing, view the resulting layer on the map, create an observation from it, accept the observation, and confirm it appears in a subsequently generated report.
 
 ---
 
@@ -268,6 +309,8 @@ At minimum:
 - organization A cannot access organization B data
 - private documents cannot be accessed without authorization
 - customer role cannot access operator/admin functionality
+- a `proposed` observation is not reachable through any customer-facing route or export, even by direct ID (SECURITY.md §21, §23)
+- an expired `ReportDelivery` link no longer serves the report (SECURITY.md §12)
 
 ---
 
@@ -281,6 +324,8 @@ Test important UI behavior such as:
 - map layer controls
 - unavailable-data display
 - processing states
+- observation accept/amend/reject controls, including that an unaccepted observation is visually distinguished from an accepted one
+- imagery layer toggling on the map (orthomosaic, elevation model, index — ARCHITECTURE.md §10a)
 
 Do not attempt to test every visual pixel.
 
@@ -316,7 +361,7 @@ Use synthetic or permitted demo data.
 
 Never put real customer production data into the repository.
 
-Real flight fixtures may only be committed where their distribution/use rights permit it.
+Real flight fixtures may only be committed where their distribution/use rights permit it. The same restriction applies to any real reconnaissance imagery used as an imagery-processing fixture (§8a-equivalent fixtures under `tests/fixtures/imagery/`, once available) — synthetic or explicitly licensed demo imagery only.
 
 ---
 
@@ -332,7 +377,7 @@ Avoid:
 
 unless the test explicitly mocks/freezes the external dependency.
 
-External services should have integration tests separated from deterministic unit/regression tests.
+External services should have integration tests separated from deterministic unit/regression tests. Imagery-processing tests that exercise the real ODM/NodeODM-family engine (ARCHITECTURE.md §10a) are integration tests and must be separated from deterministic unit tests of the surrounding pipeline (ProcessingRun creation, storage writes, ProcessedLayer persistence), which should run against a mocked/stubbed engine response.
 
 ---
 
@@ -349,6 +394,9 @@ Prioritize coverage of:
 - financial calculations
 - document generation
 - critical API workflows
+- observation accountability rules (§9a)
+- report delivery immutability (§13a)
+- property boundary version resolution (§8, §9)
 
 A high percentage with poor assertions is not considered good testing.
 
