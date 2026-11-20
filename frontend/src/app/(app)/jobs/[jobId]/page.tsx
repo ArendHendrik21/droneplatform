@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
 import { describeFlightType } from "@/lib/sourceLabels";
-import type { Customer, Job, Property } from "@/lib/types";
+import type { ApplicationRecord, Customer, Job, Property } from "@/lib/types";
 import UploadForm from "./UploadForm";
 import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
 import { updateJob } from "./actions";
+import ApplicationRecordsSection from "./ApplicationRecordsSection";
 
 export default async function JobDetailPage({
   params,
@@ -25,10 +26,11 @@ export default async function JobDetailPage({
     throw error;
   }
 
-  const [{ flightSources, flights }, customers, properties] = await Promise.all([
+  const [{ flightSources, flights }, customers, properties, applicationRecords] = await Promise.all([
     listJobFlights(jobId),
     backendFetch<Customer[]>("/api/v1/customers"),
     backendFetch<Property[]>("/api/v1/properties"),
+    backendFetch<ApplicationRecord[]>(`/api/v1/jobs/${jobId}/application-records`),
   ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -162,6 +164,12 @@ export default async function JobDetailPage({
           </ul>
         )}
       </section>
+
+      <ApplicationRecordsSection
+        jobId={jobId}
+        records={applicationRecords}
+        applicationFlightCount={flights.filter((f) => f.flight_type === "application").length}
+      />
 
       {enrichmentFiles.length > 0 && (
         <section>

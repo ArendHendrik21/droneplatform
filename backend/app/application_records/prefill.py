@@ -1,0 +1,408 @@
+"""Propose Application record values from a job's application flights.
+
+Pure functions over plain data, so the rules can be unit-tested without a
+database (docs/adr/0005-application-record.md §3, §6). The rules are
+deliberately conservative: a value is only proposed when every application
+flight in the job supplies it (or agrees on it). A value missing on any one
+flight leaves the field empty with a note - never a partial sum presented
+as the whole (ARCHITECTURE.md §2.4).
+"""
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from app.application_records.models import DoseUnit, QuantityUnit
+from app.flights.normalization.models import DerivationType
+
+# Local time zone used to turn a UTC flight start into the date and hour the
+# regulation asks for. Fixed for now and stated in every derived value's
+# provenance (ADR 0005 §6); a per-organization setting is in docs/BACKLOG.md.
+RECORD_TIME_ZONE = "Europe/Amsterdam"
+PREFILL_VERSION = 1
+
+_SOURCE_FIELD_MAX = 200
+_NORMALIZED_VALUE_MAX = 200
+
+# Spellings of per-hectare dose units seen in flight sources, mapped to the
+# record's explicit unit. Anything not listed is left for the operator.
+_DOSE_UNIT_ALIASES: dict[str, DoseUnit] = {
+    "l/ha": DoseUnit.LITRES_PER_HECTARE,
+    "kg/ha": DoseUnit.KILOGRAMS_PER_HECTARE,
+}
+
+
+@dataclass(frozen=True)
+class FlightFacts:
+    """What one application Flight can contribute to an Application record."""
+
+    flight_id: uuid.UUID
+    source_format: str
+    primary_source_file_id: uuid.UUID | None
+    started_at: datetime | None
+    covered_area_m2: Decimal | None
+    application_volume_liters: Decimal | None
+    application_product: str | None
+    application_dosage_value: Decimal | None
+    application_dosage_unit: str | None
+    aircraft_manufacturer: str | None
+    aircraft_model: str | None
+    aircraft_identifier: str | None
+    pilot_name: str | None
+    # The flight's own derivation type per field, from its newest provenance
+    # row - so a copied value keeps saying whether it was measured or
+    # calculated. Fields without a provenance row fall back to the defaults
+    # in _DEFAULT_DERIVATION.
+    derivations: dict[str, DerivationType] = field(default_factory=dict)
+    # (calculation_method, calculation_version) of the flight's newest
+    # provenance row per field, for values the flight itself calculated -
+    # copied along so a CALCULATED value never loses its method
+    # (FLIGHT_DATA_SPEC.md §15: method and version are required).
+    calculations: dict[str, tuple[str | None, int | None]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ProvenanceDraft:
+    derivation_type: DerivationType
+    source_format: str | None
+    source_field: str | None
+    source_value: str | None
+    source_unit: str | None
+    normalized_value: str | None
+    normalized_unit: str | None
+    calculation_method: str | None = None
+    calculation_version: int | None = None
+    source_file_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True)
+class ProposedValue:
+    value: object
+    provenance: ProvenanceDraft
+
+
+@dataclass
+class PrefillResult:
+    values: dict[str, ProposedValue] = field(default_factory=dict)
+    notes: list[str] = field(default_factory=list)
+
+
+_DEFAULT_DERIVATION: dict[str, DerivationType] = {
+    "started_at": DerivationType.SOURCE,
+    "covered_area_m2": DerivationType.CALCULATED,
+    "application_volume_liters": DerivationType.SOURCE,
+    "application_product": DerivationType.SOURCE,
+    "application_dosage_value": DerivationType.SOURCE,
+    "aircraft_manufacturer": DerivationType.SOURCE,
+    "pilot_name": DerivationType.SOURCE,
+}
+
+
+def _truncate(text: str | None, limit: int) -> str | None:
+    if text is None or len(text) <= limit:
+        return text
+    return text[: limit - 1] + "…"
+
+
+def _source_fields(flights: Sequence[FlightFacts], flight_field: str) -> str:
+    return _truncate(",".join(f"flight:{f.flight_id}.{flight_field}" for f in flights), _SOURCE_FIELD_MAX)
+
+
+def _derivation(flight: FlightFacts, flight_field: str) -> DerivationType:
+    return flight.derivations.get(flight_field, _DEFAULT_DERIVATION.get(flight_field, DerivationType.SOURCE))
+
+
+def _copied(
+    flight: FlightFacts,
+    flight_field: str,
+    value: object,
+    *,
+    normalized_value: str | None,
+    normalized_unit: str | None,
+    source_value: str | None = None,
+    source_unit: str | None = None,
+    calculation_method: str | None = None,
+) -> ProposedValue:
+    """A value copied from exactly one flight keeps that flight's own
+    derivation type and points at its primary source file."""
+    derivation = _derivation(flight, flight_field)
+    version: int | None = PREFILL_VERSION if calculation_method else None
+    if calculation_method is None and derivation in (DerivationType.CALCULATED, DerivationType.INFERRED):
+        flight_method, flight_version = flight.calculations.get(flight_field, (None, None))
+        calculation_method = f"copied from flight; flight value: {flight_method or 'method not recorded'}"
+        version = flight_version
+    return ProposedValue(
+        value=value,
+        provenance=ProvenanceDraft(
+            derivation_type=DerivationType.CALCULATED if calculation_method else derivation,
+            source_format=flight.source_format,
+            source_field=_truncate(f"flight:{flight.flight_id}.{flight_field}", _SOURCE_FIELD_MAX),
+            source_value=source_value if source_value is not None else normalized_value,
+            source_unit=source_unit if source_unit is not None else normalized_unit,
+            normalized_value=_truncate(normalized_value, _NORMALIZED_VALUE_MAX),
+            normalized_unit=normalized_unit,
+            calculation_method=_truncate(calculation_method, _SOURCE_FIELD_MAX),
+            calculation_version=version,
+            source_file_id=flight.primary_source_file_id,
+        ),
+    )
+
+
+def _combined(
+    flights: Sequence[FlightFacts],
+    flight_field: str,
+    value: object,
+    *,
+    normalized_value: str | None,
+    normalized_unit: str | None,
+    calculation_method: str,
+) -> ProposedValue:
+    """A value computed from several flights is CALCULATED, with the method
+    stated, and lists every contributing flight in source_field."""
+    return ProposedValue(
+        value=value,
+        provenance=ProvenanceDraft(
+            derivation_type=DerivationType.CALCULATED,
+            source_format="flights",
+            source_field=_source_fields(flights, flight_field),
+            source_value=None,
+            source_unit=None,
+            normalized_value=_truncate(normalized_value, _NORMALIZED_VALUE_MAX),
+            normalized_unit=normalized_unit,
+            calculation_method=calculation_method,
+            calculation_version=PREFILL_VERSION,
+        ),
+    )
+
+
+def local_date(moment: datetime) -> date:
+    return moment.astimezone(ZoneInfo(RECORD_TIME_ZONE)).date()
+
+
+def _all_present(flights: Sequence[FlightFacts], attribute: str) -> bool:
+    return all(getattr(f, attribute) is not None for f in flights)
+
+
+def _missing_note(label: str, flights: Sequence[FlightFacts], attribute: str) -> str:
+    missing = sum(1 for f in flights if getattr(f, attribute) is None)
+    return f"{label}: not available on {missing} of {len(flights)} application flight(s); left empty"
+
+
+def _prefill_timing(flights: Sequence[FlightFacts], result: PrefillResult) -> None:
+    if not _all_present(flights, "started_at"):
+        result.notes.append(_missing_note("Date and start time", flights, "started_at"))
+        return
+    local_dates = {local_date(f.started_at) for f in flights}  # type: ignore[arg-type]
+    if len(local_dates) > 1:
+        result.notes.append(
+            f"Date and start time: the application flights fall on {len(local_dates)} different "
+            f"dates ({RECORD_TIME_ZONE}); record each date as its own use. Left empty"
+        )
+        return
+
+    earliest = min(flights, key=lambda f: f.started_at)  # type: ignore[arg-type,return-value]
+    started_at = earliest.started_at
+    assert started_at is not None  # narrowed by _all_present above
+    single = len(flights) == 1
+    result.values["started_at"] = _copied(
+        earliest,
+        "started_at",
+        started_at,
+        normalized_value=started_at.isoformat(),
+        normalized_unit=None,
+        calculation_method=None if single else f"earliest started_at of {len(flights)} application flights",
+    )
+    the_date = local_date(started_at)
+    result.values["application_date"] = _copied(
+        earliest,
+        "started_at",
+        the_date,
+        normalized_value=the_date.isoformat(),
+        normalized_unit=None,
+        source_value=started_at.isoformat(),
+        source_unit=None,
+        calculation_method=f"local date of started_at in {RECORD_TIME_ZONE}",
+    )
+
+
+def _prefill_area(flights: Sequence[FlightFacts], result: PrefillResult) -> None:
+    if not _all_present(flights, "covered_area_m2"):
+        result.notes.append(_missing_note("Area treated", flights, "covered_area_m2"))
+        return
+    if len(flights) == 1:
+        [flight] = flights
+        area = flight.covered_area_m2
+        result.values["area_treated_m2"] = _copied(
+            flight, "covered_area_m2", area, normalized_value=str(area), normalized_unit="m2"
+        )
+        return
+    total = sum((f.covered_area_m2 for f in flights), Decimal(0))  # type: ignore[misc]
+    result.values["area_treated_m2"] = _combined(
+        flights,
+        "covered_area_m2",
+        total,
+        normalized_value=str(total),
+        normalized_unit="m2",
+        calculation_method=(
+            f"sum of covered_area_m2 over {len(flights)} application flights; "
+            "area covered by more than one flight is counted more than once"
+        ),
+    )
+    result.notes.append(
+        "Area treated: summed over several flights - check for overlap between flights before confirming"
+    )
+
+
+def _prefill_quantity(flights: Sequence[FlightFacts], result: PrefillResult) -> None:
+    if not any(f.application_volume_liters is not None for f in flights):
+        return  # nothing to say: the flights carry no volume at all
+    if not _all_present(flights, "application_volume_liters"):
+        result.notes.append(_missing_note("Quantity applied", flights, "application_volume_liters"))
+        return
+    if len(flights) == 1:
+        [flight] = flights
+        volume = flight.application_volume_liters
+        result.values["quantity_applied_value"] = _copied(
+            flight, "application_volume_liters", volume, normalized_value=str(volume), normalized_unit="L"
+        )
+    else:
+        total = sum((f.application_volume_liters for f in flights), Decimal(0))  # type: ignore[misc]
+        result.values["quantity_applied_value"] = _combined(
+            flights,
+            "application_volume_liters",
+            total,
+            normalized_value=str(total),
+            normalized_unit="L",
+            calculation_method=f"sum of application_volume_liters over {len(flights)} application flights",
+        )
+    unit_source = result.values["quantity_applied_value"].provenance
+    result.values["quantity_applied_unit"] = ProposedValue(
+        value=QuantityUnit.LITRES,
+        provenance=ProvenanceDraft(
+            derivation_type=unit_source.derivation_type,
+            source_format=unit_source.source_format,
+            source_field=unit_source.source_field,
+            source_value=None,
+            source_unit=None,
+            normalized_value=QuantityUnit.LITRES.value,
+            normalized_unit=None,
+            calculation_method=unit_source.calculation_method,
+            calculation_version=unit_source.calculation_version,
+            source_file_id=unit_source.source_file_id,
+        ),
+    )
+
+
+def _agreed_value(flights: Sequence[FlightFacts], attribute: str) -> object | None:
+    """The single value every flight reports for `attribute`, or None if any
+    flight lacks it or the flights disagree."""
+    values = {getattr(f, attribute) for f in flights}
+    if len(values) == 1:
+        (only,) = values
+        return only
+    return None
+
+
+def _prefill_product_and_dose(flights: Sequence[FlightFacts], result: PrefillResult) -> None:
+    product = _agreed_value(flights, "application_product")
+    if product is not None:
+        first = flights[0]
+        result.values["product_name"] = _copied(
+            first, "application_product", product, normalized_value=str(product), normalized_unit=None
+        )
+    elif any(f.application_product for f in flights):
+        result.notes.append("Product name: the flights report different products or not all report one")
+
+    dose_value = _agreed_value(flights, "application_dosage_value")
+    dose_unit_raw = _agreed_value(flights, "application_dosage_unit")
+    if dose_value is None or dose_unit_raw is None:
+        if any(f.application_dosage_value is not None for f in flights):
+            result.notes.append("Dose: the flights report different doses or not all report one")
+        return
+    dose_unit = _DOSE_UNIT_ALIASES.get(str(dose_unit_raw).strip().lower())
+    if dose_unit is None:
+        result.notes.append(
+            f"Dose: the flights report a dose in '{dose_unit_raw}', not per hectare in L or kg; "
+            "enter the dose per hectare"
+        )
+        return
+    first = flights[0]
+    result.values["dose_value"] = _copied(
+        first,
+        "application_dosage_value",
+        dose_value,
+        normalized_value=str(dose_value),
+        normalized_unit=dose_unit.value,
+        source_unit=str(dose_unit_raw),
+    )
+    result.values["dose_unit"] = _copied(
+        first,
+        "application_dosage_value",
+        dose_unit,
+        normalized_value=dose_unit.value,
+        normalized_unit=None,
+        source_value=str(dose_unit_raw),
+    )
+
+
+def _aircraft_label(flight: FlightFacts) -> str | None:
+    manufacturer, model = flight.aircraft_manufacturer, flight.aircraft_model
+    if model and manufacturer and model.lower().startswith(manufacturer.lower()):
+        manufacturer = None  # "DJI" + "DJI Agras T40" reads as "DJI Agras T40"
+    parts = [p for p in (manufacturer, model) if p]
+    if not parts:
+        return None
+    label = " ".join(parts)
+    if flight.aircraft_identifier:
+        label += f" ({flight.aircraft_identifier})"
+    return label
+
+
+def _prefill_equipment_and_applicator(flights: Sequence[FlightFacts], result: PrefillResult) -> None:
+    labels = [_aircraft_label(f) for f in flights]
+    distinct = list(dict.fromkeys(label for label in labels if label))
+    if distinct and all(labels):
+        text = "; ".join(distinct)
+        if len(flights) == 1:
+            result.values["equipment"] = _copied(
+                flights[0], "aircraft_manufacturer", text, normalized_value=text, normalized_unit=None
+            )
+        else:
+            result.values["equipment"] = _combined(
+                flights,
+                "aircraft",
+                text,
+                normalized_value=text,
+                normalized_unit=None,
+                calculation_method=f"distinct aircraft of {len(flights)} application flights",
+            )
+
+    pilot = _agreed_value(flights, "pilot_name")
+    if pilot is not None:
+        result.values["applicator_name"] = _copied(
+            flights[0], "pilot_name", pilot, normalized_value=str(pilot), normalized_unit=None
+        )
+
+
+def propose_from_flights(flights: Sequence[FlightFacts]) -> PrefillResult:
+    """Propose record values from the job's application flights.
+
+    Only date, start time, area, quantity, equipment, applicator and (when
+    the flights agree) product and dose can come from flight data. The
+    authorisation number, parcel reference, crop and growth stage never
+    appear in a drone export (FLIGHT_DATA_SPEC.md §13) and are always left
+    for the operator.
+    """
+    result = PrefillResult()
+    if not flights:
+        result.notes.append("This job has no application flights to take values from")
+        return result
+    _prefill_timing(flights, result)
+    _prefill_area(flights, result)
+    _prefill_quantity(flights, result)
+    _prefill_product_and_dose(flights, result)
+    _prefill_equipment_and_applicator(flights, result)
+    return result

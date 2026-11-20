@@ -10,6 +10,7 @@ from one place everything shares (API app, Celery worker, Alembic, tests),
 avoids depending on import order across unrelated features.
 """
 
+from app.application_records.models import ApplicationRecord  # noqa: F401
 from app.audit.models import AuditLogEntry  # noqa: F401
 from app.customers.models import Customer  # noqa: F401
 from app.flights.ingestion.models import FlightSourceFile  # noqa: F401

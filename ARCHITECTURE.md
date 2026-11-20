@@ -1025,7 +1025,7 @@ Outputs may include:
 
 The interactive web application remains the primary rich presentation.
 
-**Sending a report is a recorded, immutable event**, not merely a generated file. A `ReportDelivery` record captures: the frozen report version delivered, `sent_at`, recipient, channel, a link, the link's expiry, and `opened_at` once known. Once sent, a report version is never edited in place — a correction produces a new report version and a new `ReportDelivery`, and both remain visible in the job's history. Delivery links follow the signed-URL rules in SECURITY.md §12. This is what makes the legal delivery deadline in PROJECT_SPEC.md §13a provable after the fact, not just a process the operator is trusted to have followed.
+**Sending a report is a recorded, immutable event**, not merely a generated file. A `ReportDelivery` record captures: the frozen report version delivered, `sent_at`, recipient, channel, a link, the link's expiry, and `opened_at` once known. Once sent, a report version is never edited in place — a correction produces a new report version and a new `ReportDelivery`, and both remain visible in the job's history. Delivery links follow the signed-URL rules in SECURITY.md §12. This is what makes the legal delivery obligation in PROJECT_SPEC.md §13a provable after the fact, not just a process the operator is trusted to have followed.
 
 ---
 
