@@ -34,6 +34,12 @@ async def test_real_dji_export_end_to_end(api_client: httpx.AsyncClient, mint_to
     await _run_flight_parse(uuid.UUID(upload.json()["processing_run"]["id"]), member["org_id"])
 
     [summary] = (await api_client.get(f"/api/v1/jobs/{job_id}/flights", headers=headers)).json()
+    # The job page's flight list carries the figures and the file-name time.
+    assert summary["duration_seconds"] == 461.899
+    assert summary["application_volume_liters"] == 38.441
+    assert summary["covered_area_m2"] > 10_000
+    assert summary["filename_timestamp"] == "2025-10-01T05:34:22"
+    assert summary["started_at"] is None
     flight = (await api_client.get(f"/api/v1/flights/{summary['id']}", headers=headers)).json()
 
     assert flight["source_format"] == "dji_kml"

@@ -191,6 +191,10 @@ async def update_job(
     return responses[0]
 
 
+def _float_or_none(value: object) -> float | None:
+    return None if value is None else float(value)  # Numeric columns come back as Decimal
+
+
 @router.get("/{job_id}/flights", response_model=list[JobFlightSummary])
 async def list_job_flights(
     job_id: uuid.UUID,
@@ -271,6 +275,10 @@ async def list_job_flights(
             started_at=flight.started_at,
             result_dataset_version=flight.result_dataset_version,
             source_files=links_by_flight[flight.id],
+            duration_seconds=_float_or_none(flight.duration_seconds),
+            application_volume_liters=_float_or_none(flight.application_volume_liters),
+            covered_area_m2=_float_or_none(flight.covered_area_m2),
+            filename_timestamp=(flight.task_metadata or {}).get("filename_timestamp"),
         )
         for flight in flights
     ]
