@@ -1,18 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useActionState } from "react";
 import { reprocessFlight, type ReprocessState } from "./actions";
 import type { ProcessingRunStatus } from "@/lib/types";
-
-const TERMINAL_STATUSES = new Set(["succeeded", "failed"]);
-const POLL_INTERVAL_MS = 3000;
+import { useProcessingRun } from "./useProcessingRun";
 
 const initialState: ReprocessState = { error: null, runId: null, status: null };
-
-function runFromState(state: ReprocessState): { id: string; status: string } | null {
-  return state.runId ? { id: state.runId, status: state.status ?? "pending" } : null;
-}
 
 // Reprocesses a flight's flight log with the current parser (an operator
 // action for "something looks off, try again" - e.g. after a parser fix).
@@ -33,36 +26,7 @@ export default function ReprocessControl({
     boundAction,
     initialRunId ? { error: null, runId: initialRunId, status: initialStatus } : initialState
   );
-  const router = useRouter();
-
-  // Polling updates `run.status` independently of `state` (which only
-  // changes on a new form submission), so it can't be plain derived state -
-  // but it must still reset whenever a *new* action result comes in. React's
-  // documented pattern for this is adjusting state during render (comparing
-  // against the previous render's `state`), not an effect that calls
-  // setState on every `state` change.
-  const [prevState, setPrevState] = useState(state);
-  const [run, setRun] = useState(runFromState(state));
-  if (state !== prevState) {
-    setPrevState(state);
-    setRun(runFromState(state));
-  }
-
-  useEffect(() => {
-    if (!run || TERMINAL_STATUSES.has(run.status)) return;
-    const timer = setInterval(async () => {
-      const res = await fetch(`/api/processing-runs/${run.id}`, { cache: "no-store" });
-      if (!res.ok) return;
-      const updated: { status: string } = await res.json();
-      setRun({ id: run.id, status: updated.status });
-      if (TERMINAL_STATUSES.has(updated.status)) {
-        router.refresh();
-      }
-    }, POLL_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [run, router]);
-
-  const isActive = Boolean(run && !TERMINAL_STATUSES.has(run.status));
+  const { run, isActive } = useProcessingRun(state);
 
   return (
     <div className="flex flex-wrap items-center gap-3">

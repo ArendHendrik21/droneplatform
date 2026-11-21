@@ -145,3 +145,9 @@ class ProvenanceEntryResponse(BaseModel):
     calculation_crs: str | None
     parser_version: str | None
     created_at: datetime
+
+
+class FlightTypeUpdateRequest(BaseModel):
+    """PUT /flights/{flight_id}/flight-type - the operator's choice."""
+
+    flight_type: FlightType

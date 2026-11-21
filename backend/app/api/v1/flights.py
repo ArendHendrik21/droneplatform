@@ -22,6 +22,7 @@ from app.auth.dependencies import require_staff_role
 from app.flights.ingestion import service as ingestion_service
 from app.flights.ingestion.models import FlightSourceFile
 from app.flights.normalization import linking
+from app.flights.normalization.flight_type import operator_choice_row
 from app.flights.normalization.models import (
     Flight,
     FlightSourceLink,
@@ -37,6 +38,7 @@ from app.flights.schemas import (
     FlightReprocessResponse,
     FlightSourceLinkResponse,
     FlightSourceSummary,
+    FlightTypeUpdateRequest,
     FlightUploadResponse,
     ProcessingRunResponse,
     ProvenanceEntryResponse,
@@ -247,34 +249,19 @@ _IN_FLIGHT_STATUSES = (
 )
 
 
-@router.post(
-    "/flights/{flight_id}/reprocess",
-    response_model=FlightReprocessResponse,
-    status_code=status.HTTP_202_ACCEPTED,
-)
-async def reprocess_flight(
-    flight_id: uuid.UUID,
+async def _start_reprocess(
+    session: AsyncSession,
+    context: RequestContext,
+    flight: Flight,
     background_tasks: BackgroundTasks,
-    context: RequestContext = Depends(require_staff_role),
-    session: AsyncSession = Depends(get_db_session),
+    *,
+    event_type: str,
+    detail: dict | None = None,
 ) -> FlightReprocessResponse:
-    """Reprocess a Flight's primary (geometry-defining) source file with the
-    current parser (FLIGHT_DATA_SPEC.md §17): creates a new ProcessingRun
-    against the same, unchanged FlightSourceFile - the same mechanism the
-    upload endpoint uses, never a second processing pathway. The source file
-    itself is never re-uploaded or mutated; only a new ProcessingRun row is
-    created (history of prior attempts is preserved, never overwritten).
-
-    RLS/organization scoping is identical to every other flight-scoped
-    endpoint (_get_flight_or_404): a Flight belonging to another organization
-    is indistinguishable from a nonexistent one and returns 404. Since a
-    Flight belongs to exactly one Job, and its primary source file always
-    belongs to that same Job, there is no separate cross-Job check to make
-    here (unlike the enrichment-row manual attach endpoint, which links two
-    independently-chosen resources).
-    """
-    flight = await _get_flight_or_404(session, flight_id)
-    primary_link = await linking.get_primary_link(session, flight_id=flight_id)
+    """A new ProcessingRun for the flight's primary source file, enqueued
+    (see reprocess_flight for the guarantees). Shared by reprocess and the
+    flight type change, which needs a re-normalization to apply."""
+    primary_link = await linking.get_primary_link(session, flight_id=flight.id)
     if primary_link is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -318,10 +305,14 @@ async def reprocess_flight(
         session,
         organization_id=context.organization_id,
         actor_user_id=context.user_id,
-        event_type="flight.reprocess_requested",
+        event_type=event_type,
         entity_type="flight",
         entity_id=flight.id,
-        detail={"source_file_id": str(source_file_id), "processing_run_id": str(run.id)},
+        detail={
+            "source_file_id": str(source_file_id),
+            "processing_run_id": str(run.id),
+            **(detail or {}),
+        },
     )
 
     background_tasks.add_task(_enqueue_flight_parse, run.id, context.organization_id)
@@ -330,6 +321,84 @@ async def reprocess_flight(
         flight_id=flight.id,
         source_file_id=source_file_id,
         processing_run=ProcessingRunResponse.model_validate(run),
+    )
+
+
+@router.put(
+    "/flights/{flight_id}/flight-type",
+    response_model=FlightReprocessResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def set_flight_type(
+    flight_id: uuid.UUID,
+    payload: FlightTypeUpdateRequest,
+    background_tasks: BackgroundTasks,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> FlightReprocessResponse:
+    """The operator says whether a flight sprayed (application) or only
+    looked (reconnaissance) - FLIGHT_DATA_SPEC.md §7's "otherwise from
+    operator input", since no export seen so far says so itself.
+
+    Stored as a USER_ENTERED provenance row that survives reprocessing
+    (app.flights.normalization.flight_type), set on the flight at once, and
+    followed by a reprocess of the primary source so the flight's
+    application and coverage fields and warnings match the new type
+    (normalize_flight drops them for reconnaissance). Same 409 as
+    reprocess when a run is already in progress - nothing is changed then.
+    """
+    flight = await _get_flight_or_404(session, flight_id)
+    previous = flight.flight_type
+    response = await _start_reprocess(
+        session,
+        context,
+        flight,
+        background_tasks,
+        event_type="flight.flight_type_set",
+        detail={"from": previous.value, "to": payload.flight_type.value},
+    )
+    flight.flight_type = payload.flight_type
+    session.add(
+        operator_choice_row(
+            organization_id=context.organization_id,
+            flight_id=flight.id,
+            flight_type=payload.flight_type,
+            previous=previous,
+        )
+    )
+    await session.flush()
+    return response
+
+
+@router.post(
+    "/flights/{flight_id}/reprocess",
+    response_model=FlightReprocessResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def reprocess_flight(
+    flight_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> FlightReprocessResponse:
+    """Reprocess a Flight's primary (geometry-defining) source file with the
+    current parser (FLIGHT_DATA_SPEC.md §17): creates a new ProcessingRun
+    against the same, unchanged FlightSourceFile - the same mechanism the
+    upload endpoint uses, never a second processing pathway. The source file
+    itself is never re-uploaded or mutated; only a new ProcessingRun row is
+    created (history of prior attempts is preserved, never overwritten).
+
+    RLS/organization scoping is identical to every other flight-scoped
+    endpoint (_get_flight_or_404): a Flight belonging to another organization
+    is indistinguishable from a nonexistent one and returns 404. Since a
+    Flight belongs to exactly one Job, and its primary source file always
+    belongs to that same Job, there is no separate cross-Job check to make
+    here (unlike the enrichment-row manual attach endpoint, which links two
+    independently-chosen resources).
+    """
+    flight = await _get_flight_or_404(session, flight_id)
+    return await _start_reprocess(
+        session, context, flight, background_tasks, event_type="flight.reprocess_requested"
     )
 
 

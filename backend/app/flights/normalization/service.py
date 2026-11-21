@@ -39,13 +39,12 @@ def determine_flight_type(parsed: ParsedFlightData) -> FlightType:
     place to wire in a real signal once one exists, without touching call
     sites.
 
-    No operator-input UI exists yet either (out of scope for this
-    milestone - PROJECT_SPEC.md §24 explicitly does not require one for the
-    first vertical slice). PROJECT_SPEC.md §24 (MVP Boundary) permits
-    exactly the fallback used here: "The first vertical slice may treat
-    every imported flight as flight_type = application ... reconnaissance
-    flights ... build outward afterward." APPLICATION is therefore the only
-    value this can currently return.
+    PROJECT_SPEC.md §24 (MVP Boundary) permits exactly the fallback used
+    here: "The first vertical slice may treat every imported flight as
+    flight_type = application". The operator can now say otherwise
+    (PUT /flights/{id}/flight-type, app.flights.normalization.flight_type);
+    the processing task applies that choice instead of calling this, so
+    this stays the parser-side default only.
     """
     del parsed
     return FlightType.APPLICATION
