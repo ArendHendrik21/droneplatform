@@ -41,6 +41,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Link href="/properties" className="hover:text-gray-900">
               Properties
             </Link>
+            <Link href="/settings" className="hover:text-gray-900">
+              Settings
+            </Link>
           </nav>
           <div className="flex items-center gap-4 text-sm text-gray-600">
             {me && (

@@ -132,6 +132,8 @@ class ApplicationRecordResponse(BaseModel):
     authorisation_number: str | None
     application_date: date | None
     started_at: datetime | None
+    # IANA zone application_date and the local start hour are in.
+    time_zone: str
     dose_value: float | None
     dose_unit: DoseUnit | None
     parcel_reference: str | None

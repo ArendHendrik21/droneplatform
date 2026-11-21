@@ -17,11 +17,14 @@ from zoneinfo import ZoneInfo
 
 from app.application_records.models import DoseUnit, QuantityUnit
 from app.flights.normalization.models import DerivationType
+from app.organizations.time_zone import DEFAULT_TIME_ZONE
 
 # Local time zone used to turn a UTC flight start into the date and hour the
 # regulation asks for. Fixed for now and stated in every derived value's
 # provenance (ADR 0005 §6); a per-organization setting is in docs/BACKLOG.md.
-RECORD_TIME_ZONE = "Europe/Amsterdam"
+# The default for callers that do not pass the organization's zone; the
+# zone actually used is recorded on the PrefillResult and the record.
+RECORD_TIME_ZONE = DEFAULT_TIME_ZONE
 PREFILL_VERSION = 1
 
 _SOURCE_FIELD_MAX = 200
@@ -88,6 +91,8 @@ class ProposedValue:
 class PrefillResult:
     values: dict[str, ProposedValue] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    # The zone the local date was derived in; stored on the record.
+    time_zone: str = DEFAULT_TIME_ZONE
 
 
 _DEFAULT_DERIVATION: dict[str, DerivationType] = {
@@ -178,8 +183,8 @@ def _combined(
     )
 
 
-def local_date(moment: datetime) -> date:
-    return moment.astimezone(ZoneInfo(RECORD_TIME_ZONE)).date()
+def local_date(moment: datetime, time_zone: str = RECORD_TIME_ZONE) -> date:
+    return moment.astimezone(ZoneInfo(time_zone)).date()
 
 
 def _all_present(flights: Sequence[FlightFacts], attribute: str) -> bool:
@@ -192,14 +197,15 @@ def _missing_note(label: str, flights: Sequence[FlightFacts], attribute: str) ->
 
 
 def _prefill_timing(flights: Sequence[FlightFacts], result: PrefillResult) -> None:
+    time_zone = result.time_zone
     if not _all_present(flights, "started_at"):
         result.notes.append(_missing_note("Date and start time", flights, "started_at"))
         return
-    local_dates = {local_date(f.started_at) for f in flights}  # type: ignore[arg-type]
+    local_dates = {local_date(f.started_at, time_zone) for f in flights}  # type: ignore[arg-type]
     if len(local_dates) > 1:
         result.notes.append(
             f"Date and start time: the application flights fall on {len(local_dates)} different "
-            f"dates ({RECORD_TIME_ZONE}); record each date as its own use. Left empty"
+            f"dates ({time_zone}); record each date as its own use. Left empty"
         )
         return
 
@@ -215,7 +221,7 @@ def _prefill_timing(flights: Sequence[FlightFacts], result: PrefillResult) -> No
         normalized_unit=None,
         calculation_method=None if single else f"earliest started_at of {len(flights)} application flights",
     )
-    the_date = local_date(started_at)
+    the_date = local_date(started_at, time_zone)
     result.values["application_date"] = _copied(
         earliest,
         "started_at",
@@ -224,7 +230,7 @@ def _prefill_timing(flights: Sequence[FlightFacts], result: PrefillResult) -> No
         normalized_unit=None,
         source_value=started_at.isoformat(),
         source_unit=None,
-        calculation_method=f"local date of started_at in {RECORD_TIME_ZONE}",
+        calculation_method=f"local date of started_at in {time_zone}",
     )
 
 
@@ -387,7 +393,9 @@ def _prefill_equipment_and_applicator(flights: Sequence[FlightFacts], result: Pr
         )
 
 
-def propose_from_flights(flights: Sequence[FlightFacts]) -> PrefillResult:
+def propose_from_flights(
+    flights: Sequence[FlightFacts], *, time_zone: str = RECORD_TIME_ZONE
+) -> PrefillResult:
     """Propose record values from the job's application flights.
 
     Only date, start time, area, quantity, equipment, applicator and (when
@@ -396,7 +404,7 @@ def propose_from_flights(flights: Sequence[FlightFacts]) -> PrefillResult:
     appear in a drone export (FLIGHT_DATA_SPEC.md §13) and are always left
     for the operator.
     """
-    result = PrefillResult()
+    result = PrefillResult(time_zone=time_zone)
     if not flights:
         result.notes.append("This job has no application flights to take values from")
         return result

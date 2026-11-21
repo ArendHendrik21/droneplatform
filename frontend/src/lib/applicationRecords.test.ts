@@ -8,6 +8,8 @@ import {
   localToIsoWithOffset,
   recordPayloadFromForm,
   squareMetresToHectares,
+  formatLocalStart,
+  zoneCity,
 } from "./applicationRecords";
 import type { ApplicationRecord } from "./types";
 
@@ -20,6 +22,7 @@ function record(overrides: Partial<ApplicationRecord> = {}): ApplicationRecord {
     authorisation_number: null,
     application_date: "2026-06-01",
     started_at: "2026-06-01T06:30:00Z",
+    time_zone: "Europe/Amsterdam",
     dose_value: 1.5,
     dose_unit: "L/ha",
     parcel_reference: null,
@@ -85,6 +88,26 @@ describe("Amsterdam wall-clock time", () => {
 
   it("rejects malformed input", () => {
     expect(() => localToIsoWithOffset("01-06-2026 08:30")).toThrow();
+  });
+});
+
+describe("time zones", () => {
+  it("converts the start time in the form's zone, not always Amsterdam", () => {
+    const payload = recordPayloadFromForm(
+      formFrom({ f_started_at: "2026-06-01T08:30", time_zone: "Europe/Athens" }),
+      { onlyChanged: false }
+    );
+    expect(payload).toEqual({ started_at: "2026-06-01T08:30:00+03:00" });
+  });
+
+  it("shows a stored start in the record's zone", () => {
+    expect(formatLocalStart("2026-06-01T06:30:00Z", "Europe/Lisbon")).toBe("2026-06-01 07:30");
+    expect(formatLocalStart("2026-06-01T06:30:00Z")).toBe("2026-06-01 08:30");
+  });
+
+  it("labels a zone by its city", () => {
+    expect(zoneCity("Europe/Amsterdam")).toBe("Amsterdam");
+    expect(zoneCity("America/Los_Angeles")).toBe("Los Angeles");
   });
 });
 

@@ -263,6 +263,8 @@ export interface ApplicationRecord {
   authorisation_number: string | null;
   application_date: string | null;
   started_at: string | null;
+  // IANA zone application_date and the local start hour are in.
+  time_zone: string;
   dose_value: number | null;
   dose_unit: DoseUnit | null;
   parcel_reference: string | null;
@@ -314,4 +316,12 @@ export interface ParcelCoverage {
   flights_without_coverage: string[];
   warnings: string[];
   map: import("geojson").FeatureCollection | Record<string, never>;
+}
+
+// GET/PATCH /api/v1/organization (backend/app/api/v1/organization.py).
+export interface Organization {
+  id: string;
+  name: string;
+  time_zone: string;
+  can_edit_settings: boolean;
 }

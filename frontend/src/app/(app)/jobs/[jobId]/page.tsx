@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
 import { describeFlightType } from "@/lib/sourceLabels";
-import type { ApplicationRecord, Customer, Job, ParcelCoverage, Property } from "@/lib/types";
+import type { ApplicationRecord, Customer, Job, Organization, ParcelCoverage, Property } from "@/lib/types";
 import UploadForm from "./UploadForm";
 import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
 import { updateJob } from "./actions";
@@ -27,13 +27,14 @@ export default async function JobDetailPage({
     throw error;
   }
 
-  const [{ flightSources, flights }, customers, properties, applicationRecords, parcelCoverage] =
+  const [{ flightSources, flights }, customers, properties, applicationRecords, parcelCoverage, organization] =
     await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
       backendFetch<Property[]>("/api/v1/properties"),
       backendFetch<ApplicationRecord[]>(`/api/v1/jobs/${jobId}/application-records`),
       backendFetch<ParcelCoverage>(`/api/v1/jobs/${jobId}/parcel-coverage`),
+      backendFetch<Organization>("/api/v1/organization"),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -174,6 +175,7 @@ export default async function JobDetailPage({
         jobId={jobId}
         records={applicationRecords}
         applicationFlightCount={flights.filter((f) => f.flight_type === "application").length}
+        organizationTimeZone={organization.time_zone}
       />
 
       {enrichmentFiles.length > 0 && (

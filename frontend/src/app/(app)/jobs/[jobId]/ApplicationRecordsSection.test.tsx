@@ -19,6 +19,7 @@ function record(overrides: Partial<ApplicationRecord>): ApplicationRecord {
     authorisation_number: null,
     application_date: "2026-06-01",
     started_at: "2026-06-01T06:30:00Z",
+    time_zone: "Europe/Amsterdam",
     dose_value: null,
     dose_unit: null,
     parcel_reference: null,
@@ -59,7 +60,8 @@ function record(overrides: Partial<ApplicationRecord>): ApplicationRecord {
 
 describe("ApplicationRecordsSection", () => {
   it("shows values with their origin, empty fields as 'Not entered', and completeness", () => {
-    render(<ApplicationRecordsSection jobId="job-1" records={[record({})]} applicationFlightCount={1} />);
+    render(<ApplicationRecordsSection jobId="job-1" records={[record({})]} applicationFlightCount={1}
+        organizationTimeZone="Europe/Amsterdam" />);
 
     expect(screen.getByText("2.5 ha")).toBeInTheDocument();
     expect(screen.getByText("(From flight (calculated))")).toBeInTheDocument();
@@ -81,6 +83,7 @@ describe("ApplicationRecordsSection", () => {
         jobId="job-1"
         records={[record({ voided_at: "2026-06-02T10:00:00Z", void_reason: "Entered twice" })]}
         applicationFlightCount={0}
+        organizationTimeZone="Europe/Amsterdam"
       />
     );
     const item = screen.getByText("Voided: Entered twice").closest("li")!;
@@ -90,12 +93,29 @@ describe("ApplicationRecordsSection", () => {
 
   it("offers prefill only when the job has application flights", () => {
     const { unmount } = render(
-      <ApplicationRecordsSection jobId="job-1" records={[]} applicationFlightCount={2} />
+      <ApplicationRecordsSection jobId="job-1" records={[]} applicationFlightCount={2}
+        organizationTimeZone="Europe/Amsterdam" />
     );
     expect(screen.getByLabelText(/Fill in what the flights in this job can supply/)).toBeChecked();
     unmount();
 
-    render(<ApplicationRecordsSection jobId="job-1" records={[]} applicationFlightCount={0} />);
+    render(<ApplicationRecordsSection jobId="job-1" records={[]} applicationFlightCount={0}
+        organizationTimeZone="Europe/Amsterdam" />);
     expect(screen.queryByLabelText(/Fill in what the flights/)).toBeNull();
+  });
+
+  it("shows a record in its own zone and a new record in the organization's", () => {
+    render(
+      <ApplicationRecordsSection
+        jobId="job-1"
+        records={[record({ time_zone: "Europe/Athens" })]}
+        applicationFlightCount={0}
+        organizationTimeZone="Europe/Lisbon"
+      />
+    );
+    // 06:30 UTC is 09:30 in Athens.
+    expect(screen.getByText("2026-06-01 09:30")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Start time \(Athens\)/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Start time \(Lisbon\)/)).toBeInTheDocument();
   });
 });
