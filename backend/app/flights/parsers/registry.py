@@ -75,7 +75,7 @@ def parse_flight_source(filename: str, raw_content: bytes) -> tuple[SourceFormat
     kmz = is_kmz(filename, raw_content)
     kml_bytes = extract_kml_bytes(filename, raw_content)
     parser = identify_parser(filename, kml_bytes)
-    parsed = parser.parse(kml_bytes)
+    parsed = parser.parse(kml_bytes, filename=filename)
 
     resolved_format = parsed.source_format
     if kmz:

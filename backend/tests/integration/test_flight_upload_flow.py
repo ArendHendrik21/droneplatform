@@ -74,7 +74,7 @@ async def test_full_dji_upload_and_processing_flow(
     completed_run = await processing_service.get_processing_run(db_session, run.id)
     assert completed_run.status == ProcessingRunStatus.SUCCEEDED
     assert completed_run.stage == FlightProcessingStage.READY
-    assert completed_run.parser_version == "1"
+    assert completed_run.parser_version == "2"
 
     flight_id = await linking.get_flight_id_for_primary_source_file(
         db_session, source_file_id=source_file.id

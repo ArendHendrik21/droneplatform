@@ -46,6 +46,13 @@ class ExtractedValue:
     source_field: str
     source_value: str
     source_unit: str | None = None
+    # Set only when the source states a unit that differs from the canonical
+    # one (FLIGHT_DATA_SPEC.md §9), e.g. a DJI "Spray amount" in mL stored as
+    # litres. Provenance then records both the raw and the canonical value,
+    # so the conversion stays visible. None = the source value already is
+    # the canonical value (the common case).
+    normalized_value: str | None = None
+    normalized_unit: str | None = None
 
 
 @dataclass(slots=True)
@@ -70,6 +77,11 @@ class ParsedFlightData:
 
     started_at: datetime | None = None
     ended_at: datetime | None = None
+    # A duration the source reports directly (e.g. DJI "Flight Time", XAG
+    # "work duration"), in seconds. Used only when start/end timestamps are
+    # not available to calculate one (normalization prefers the calculation
+    # and keeps this as a cross-check).
+    duration_seconds: float | None = None
 
     route_geometry: BaseGeometry | None = None
     field_boundary_geometry: BaseGeometry | None = None
@@ -98,9 +110,14 @@ class FlightParser(ABC):
         """Best-effort format sniff, used to route a file to this parser."""
 
     @abstractmethod
-    def parse(self, content: bytes) -> ParsedFlightData:
+    def parse(self, content: bytes, filename: str | None = None) -> ParsedFlightData:
         """Parse raw file bytes (already-extracted KML, not a KMZ zip) into
         ParsedFlightData. Raises ParserError on unrecoverable malformed input.
+
+        `filename` is the original upload name. Some sources put data in it
+        (DJI Agras: the flight timestamp and record id -
+        docs/research/dji-agras-bronformaten.md §2.1), so it is passed along
+        rather than discarded.
         """
 
 

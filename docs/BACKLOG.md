@@ -41,10 +41,16 @@ checks, not before.
    required by TESTING.md §14/§17's CI pipeline; never added. The frontend's
    own Vitest suite also isn't wired into CI yet (`.github/workflows/ci.yml`
    frontend job has no test step).
-4. **Reliable filename-derived DJI flight date rule** - deferred until a
-   real fixture establishes the actual naming convention (no invented rule).
-5. **XAG work-time/duration parsing** - deferred until a reliable source
-   establishes the field mapping.
+4. **Time zone of the DJI file-name timestamp** - the naming convention is
+   now established from real exports (`<name>_<YYYYMMDDhhmmss>_R<record>.kml`,
+   docs/research/dji-agras-bronformaten.md §5a) and parser v2 stores the
+   timestamp in `task_metadata`, but its time zone is not: the demo set fits
+   UTC+8 better than local time. Until one flight is checked against the
+   AGMS web interface, it is not used as `started_at`.
+5. **XAG local start time** - parser v2 reads `work duration` (s) and keeps
+   `work time` as a local wall-clock start in `task_metadata`, since the file
+   gives no time zone. Turning it into `started_at` needs the zone of the
+   field (e.g. from the route's location) - deferred.
 6. **DJI/XAG cloud/platform API integration** - intentionally future
    (FLIGHT_DATA_SPEC.md §21); no legal/API access established.
 7. **Dedicated enrichment-file reprocessing UX/API** - if later required;
