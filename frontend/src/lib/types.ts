@@ -284,3 +284,34 @@ export interface ApplicationRecord {
   provenance: Record<string, ApplicationFieldProvenance>;
   prefill_notes: string[];
 }
+
+// GET /api/v1/jobs/{job_id}/parcel-coverage (docs/adr/0006-parcel-coverage.md).
+export type ParcelCoverageStatus = "ok" | "no_property" | "no_boundary" | "no_application_flights";
+
+export interface ParcelCoverageFlight {
+  flight_id: string;
+  inside_m2: number;
+  outside_m2: number;
+}
+
+export interface ParcelCoverage {
+  status: ParcelCoverageStatus;
+  property_id: string | null;
+  boundary_id: string | null;
+  boundary_version: number | null;
+  boundary_source: PropertyBoundarySource | null;
+  application_flight_count: number;
+  other_flight_count: number;
+  parcel_area_m2: number | null;
+  covered_m2: number | null;
+  coverage_percentage: number | null;
+  uncovered_m2: number | null;
+  sprayed_outside_m2: number | null;
+  overlap_m2: number | null;
+  calculation_crs: string | null;
+  algorithm_version: number | null;
+  per_flight: ParcelCoverageFlight[];
+  flights_without_coverage: string[];
+  warnings: string[];
+  map: import("geojson").FeatureCollection | Record<string, never>;
+}

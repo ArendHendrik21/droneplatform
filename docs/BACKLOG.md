@@ -76,10 +76,12 @@ checks, not before.
   implemented (docs/adr/0004-property-boundary.md §4): KML has no
   established "which element is the boundary" convention for a general
   document the way FLIGHT_DATA_SPEC.md defines for DJI/XAG flight sources.
-- **Reconciling a Flight's reported boundary against its Property's
-  boundary** ("does this flight match the registered parcel?") - squarely a
-  future coverage/compliance question; both boundaries already exist
-  independently and are queryable, so this is additive whenever it's built.
+- ~~**Reconciling a Flight's reported boundary against its Property's
+  boundary**~~ - resolved for coverage by docs/adr/0006-parcel-coverage.md
+  (`GET /jobs/{id}/parcel-coverage`: covered, not covered, sprayed outside,
+  sprayed twice). Still open: spraying beyond an XAG file's own boundary is
+  invisible, because flight coverage is stored clipped to it (ADR 0006 §5),
+  and turns/transits count as sprayed (no pump on/off in the KML).
 
 ## Application record items deferred out of this milestone
 
