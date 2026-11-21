@@ -184,4 +184,9 @@ describe("describeOrigin", () => {
     expect(describeOrigin(r, "application_date")).toBe("From flight (calculated)");
     expect(describeOrigin(r, "crop_name")).toBeNull();
   });
+
+  it("names an area calculated within the parcel boundary", () => {
+    const r = record({ provenance: { area_treated_m2: prov("calculated", "parcel_coverage") } });
+    expect(describeOrigin(r, "area_treated_m2")).toBe("From flights, within the parcel (calculated)");
+  });
 });

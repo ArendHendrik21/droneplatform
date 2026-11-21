@@ -316,6 +316,7 @@ async def seed_demo(
             organization = await session.get(Organization, organization_id)
             time_zone = organization.time_zone if organization is not None else "Europe/Amsterdam"
             facts = await record_service.load_application_flight_facts(session, job_id)
+            parcel = await record_service.load_parcel_area_facts(session, await session.get(Job, job_id))
             await record_service.create_record(
                 session,
                 organization_id=organization_id,
@@ -323,7 +324,7 @@ async def seed_demo(
                 job_id=job_id,
                 type_of_use=TypeOfUse.SURFACE_AREA,
                 explicit_values=dict(COMPLETE_RECORD_VALUES) if demo.complete_record else {},
-                prefill=propose_from_flights(facts, time_zone=time_zone),
+                prefill=propose_from_flights(facts, time_zone=time_zone, parcel=parcel),
                 time_zone=time_zone,
             )
             report.records_created += 1

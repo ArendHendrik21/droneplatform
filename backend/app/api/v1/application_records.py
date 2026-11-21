@@ -92,7 +92,7 @@ async def create_application_record(
     context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> ApplicationRecordResponse:
-    await _get_job_or_404(session, job_id)
+    job = await _get_job_or_404(session, job_id)
     organization = await session.get(Organization, context.organization_id)
     time_zone = organization.time_zone if organization is not None else DEFAULT_TIME_ZONE
     try:
@@ -103,7 +103,8 @@ async def create_application_record(
     prefill = None
     if payload.prefill_from_flights:
         facts = await service.load_application_flight_facts(session, job_id)
-        prefill = propose_from_flights(facts, time_zone=time_zone)
+        parcel = await service.load_parcel_area_facts(session, job)
+        prefill = propose_from_flights(facts, time_zone=time_zone, parcel=parcel)
 
     explicit = payload.model_dump(
         exclude_unset=True, exclude={"type_of_use", "prefill_from_flights"}

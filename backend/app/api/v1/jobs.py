@@ -11,10 +11,10 @@ from app.auth.context import RequestContext
 from app.auth.dependencies import require_staff_role
 from app.customers.models import Customer
 from app.flights.ingestion.models import FlightSourceFile
-from app.flights.normalization.models import Flight, FlightSourceLink, FlightType
+from app.flights.normalization.models import Flight, FlightSourceLink
 from app.flights.schemas import FlightSourceSummary
-from app.geospatial.parcel_coverage import FlightCoverageInput, analyze_parcel_coverage
 from app.jobs.models import Job
+from app.jobs.parcel_coverage import compute_job_parcel_coverage
 from app.jobs.schemas import (
     JobCreateRequest,
     JobFlightSourceSummary,
@@ -26,7 +26,6 @@ from app.jobs.schemas import (
     ParcelCoverageStatus,
 )
 from app.processing.models import ProcessingRun
-from app.properties import service as boundary_service
 from app.properties.models import Property
 from app.shared.db import get_db_session
 
@@ -368,7 +367,7 @@ async def get_parcel_coverage(
     session: AsyncSession = Depends(get_db_session),
 ) -> ParcelCoverageResponse:
     """How the job's application flights cover the property's current
-    boundary: covered, missed, sprayed outside, sprayed twice
+    boundary: covered, missed, sprayed outside, covered twice
     (docs/adr/0006-parcel-coverage.md). Recomputed on every request -
     deterministic from stored data, so nothing to keep in sync.
 
@@ -376,50 +375,31 @@ async def get_parcel_coverage(
     error: the job page tells the operator which piece is missing.
     """
     job = await _get_job_or_404(session, job_id)
-    if job.property_id is None:
-        return ParcelCoverageResponse(status=ParcelCoverageStatus.NO_PROPERTY)
-
-    boundary = await boundary_service.get_current_boundary(session, property_id=job.property_id)
+    coverage = await compute_job_parcel_coverage(session, job)
+    status_value = ParcelCoverageStatus(coverage.status.value)
+    boundary = coverage.boundary
     if boundary is None:
-        return ParcelCoverageResponse(
-            status=ParcelCoverageStatus.NO_BOUNDARY, property_id=job.property_id
-        )
+        return ParcelCoverageResponse(status=status_value, property_id=job.property_id)
 
-    flights = (
-        (await session.execute(select(Flight).where(Flight.job_id == job_id))).scalars().all()
-    )
-    application = [f for f in flights if f.flight_type == FlightType.APPLICATION]
     pinned = {
-        "status": ParcelCoverageStatus.NO_APPLICATION_FLIGHTS,
+        "status": status_value,
         "property_id": job.property_id,
         "boundary_id": boundary.id,
         "boundary_version": boundary.version,
         "boundary_source": boundary.source_type.value,
-        "application_flight_count": len(application),
-        "other_flight_count": len(flights) - len(application),
+        "application_flight_count": coverage.application_flight_count,
+        "other_flight_count": coverage.other_flight_count,
     }
-    parcel = to_shape(boundary.geometry)
     boundary_feature = {
         "type": "Feature",
         "properties": {"layer": "parcel_boundary", "boundary_version": boundary.version},
-        "geometry": mapping(parcel),
+        "geometry": mapping(to_shape(boundary.geometry)),
     }
-    if not application:
+    result = coverage.result
+    if result is None:
         return ParcelCoverageResponse(
             **pinned, map={"type": "FeatureCollection", "features": [boundary_feature]}
         )
-
-    result = analyze_parcel_coverage(
-        parcel_wgs84=parcel,
-        flights=[
-            FlightCoverageInput(
-                flight_id=f.id,
-                coverage_wgs84=to_shape(f.coverage_geometry) if f.coverage_geometry is not None else None,
-                clipped_to_source_boundary=f.field_boundary_geometry is not None,
-            )
-            for f in application
-        ],
-    )
 
     # Boundary last, so its outline is drawn on top of the fills.
     features = []
@@ -441,11 +421,10 @@ async def get_parcel_coverage(
                     "geometry": mapping(geometry),
                 }
             )
-
     features.append(boundary_feature)
 
     return ParcelCoverageResponse(
-        **{**pinned, "status": ParcelCoverageStatus.OK},
+        **pinned,
         parcel_area_m2=result.parcel_area_m2,
         covered_m2=result.covered_m2,
         coverage_percentage=result.coverage_percentage,

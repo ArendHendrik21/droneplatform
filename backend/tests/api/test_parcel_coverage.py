@@ -112,3 +112,48 @@ async def test_generated_flights_cover_the_imported_parcel(
     layers = {f["properties"]["layer"] for f in body["map"]["features"]}
     assert {"parcel_boundary", "parcel_covered", "parcel_uncovered"} <= layers
     assert body["calculation_crs"] == "EPSG:32631"
+
+
+async def test_record_prefill_takes_the_area_inside_the_parcel(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    headers, member = await _headers(make_org_member, mint_token)
+    parcel, _ = sf.parcels_from_geojson(json.loads(PARCEL_FILE.read_text(encoding="utf-8")))[0]
+    prop = await api_client.post("/api/v1/properties", json={"name": "Dronten"}, headers=headers)
+    property_id = prop.json()["id"]
+    await api_client.post(
+        f"/api/v1/properties/{property_id}/boundary/import",
+        json={"geometry": mapping(parcel)},
+        headers=headers,
+    )
+    created = await api_client.post(
+        "/api/v1/jobs", json={"reference": "Dronten record", "property_id": property_id}, headers=headers
+    )
+    job_id = created.json()["id"]
+
+    plan = sf.SprayPlan()
+    start = datetime(2026, 5, 12, 8, 30, tzinfo=ZoneInfo("Europe/Amsterdam"))
+    job = sf.plan_job(parcel, plan=plan, start=start)
+    for flight in job.flights[:3]:
+        record_id = f"R{9_100_000_000 + flight.index}"
+        name = sf.dji_agms_filename(flight, record_id, filename_tz="Asia/Shanghai")
+        upload = await api_client.post(
+            "/api/v1/flights/upload",
+            data={"job_id": job_id},
+            files={"file": (name, sf.dji_agms_kml(flight, plan, record_id=record_id), "application/xml")},
+            headers=headers,
+        )
+        await _run_flight_parse(uuid.UUID(upload.json()["processing_run"]["id"]), member["org_id"])
+
+    coverage = (await api_client.get(f"/api/v1/jobs/{job_id}/parcel-coverage", headers=headers)).json()
+    record = (
+        await api_client.post(
+            f"/api/v1/jobs/{job_id}/application-records", json={"prefill_from_flights": True}, headers=headers
+        )
+    ).json()
+
+    assert record["area_treated_m2"] == pytest.approx(coverage["covered_m2"], abs=0.01)
+    provenance = record["provenance"]["area_treated_m2"]
+    assert provenance["derivation_type"] == "calculated"
+    assert provenance["source_format"] == "parcel_coverage"
+    assert coverage["boundary_id"] in provenance["source_field"]

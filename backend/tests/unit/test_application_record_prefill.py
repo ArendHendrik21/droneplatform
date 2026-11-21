@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from app.application_records.models import DoseUnit, QuantityUnit
-from app.application_records.prefill import FlightFacts, propose_from_flights
+from app.application_records.prefill import FlightFacts, ParcelAreaFacts, propose_from_flights
 from app.flights.normalization.models import DerivationType
 
 
@@ -209,3 +209,37 @@ def test_long_source_field_lists_are_truncated_to_the_column_length() -> None:
     result = propose_from_flights(flights)
     source_field = result.values["area_treated_m2"].provenance.source_field
     assert source_field is not None and len(source_field) <= 200
+
+
+def _parcel(**overrides) -> ParcelAreaFacts:
+    base = ParcelAreaFacts(
+        boundary_id=uuid.uuid4(),
+        boundary_version=3,
+        covered_m2=Decimal("15184.113"),
+        flight_count=2,
+        flights_without_coverage=0,
+        calculation_crs="EPSG:32631",
+        algorithm_version=1,
+    )
+    return replace(base, **overrides)
+
+
+def test_parcel_coverage_replaces_the_summed_flight_area() -> None:
+    flights = [_flight(covered_area_m2=Decimal("10000")), _flight(covered_area_m2=Decimal("9000"))]
+    parcel = _parcel()
+    result = propose_from_flights(flights, parcel=parcel)
+    area = result.values["area_treated_m2"]
+    assert area.value == Decimal("15184.113")  # not the 19 000 m² sum
+    assert area.provenance.derivation_type is DerivationType.CALCULATED
+    assert area.provenance.source_format == "parcel_coverage"
+    assert str(parcel.boundary_id) in area.provenance.source_field
+    assert area.provenance.calculation_crs == "EPSG:32631"
+    assert any("boundary version 3" in note for note in result.notes)
+    assert not any("summed over several flights" in note for note in result.notes)
+
+
+def test_parcel_coverage_with_a_flight_lacking_coverage_is_not_used() -> None:
+    flights = [_flight(), _flight(covered_area_m2=None)]
+    result = propose_from_flights(flights, parcel=_parcel(flights_without_coverage=1))
+    assert "area_treated_m2" not in result.values
+    assert any("Area treated" in note and "1 of 2" in note for note in result.notes)
