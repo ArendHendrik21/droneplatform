@@ -469,3 +469,26 @@ def propose_from_flights(
     _prefill_product_and_dose(flights, result)
     _prefill_equipment_and_applicator(flights, result)
     return result
+
+
+def add_parcel_reference_from_property(
+    result: PrefillResult, *, property_id: uuid.UUID, parcel_reference: str | None
+) -> None:
+    """Annex A item 4 from the job's Property (alembic 0012): entered once by
+    the operator on the property, so the derivation stays USER_ENTERED and
+    the source names the property. Not from flight data - drone exports
+    never carry it (FLIGHT_DATA_SPEC.md §13)."""
+    if not parcel_reference:
+        return
+    result.values["parcel_reference"] = ProposedValue(
+        value=parcel_reference,
+        provenance=ProvenanceDraft(
+            derivation_type=DerivationType.USER_ENTERED,
+            source_format="property",
+            source_field=f"property:{property_id}.parcel_reference",
+            source_value=_truncate(parcel_reference, _NORMALIZED_VALUE_MAX),
+            source_unit=None,
+            normalized_value=_truncate(parcel_reference, _NORMALIZED_VALUE_MAX),
+            normalized_unit=None,
+        ),
+    )

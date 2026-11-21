@@ -40,6 +40,8 @@ export interface PropertyBoundarySummary {
 export interface Property {
   id: string;
   name: string;
+  // Annex A item 4 (EU 2023/564), inherited by new Application records.
+  parcel_reference: string | null;
   current_boundary: PropertyBoundarySummary | null;
 }
 

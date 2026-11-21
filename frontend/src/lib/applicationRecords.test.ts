@@ -189,4 +189,9 @@ describe("describeOrigin", () => {
     const r = record({ provenance: { area_treated_m2: prov("calculated", "parcel_coverage") } });
     expect(describeOrigin(r, "area_treated_m2")).toBe("From flights, within the parcel (calculated)");
   });
+
+  it("names a parcel reference inherited from the property", () => {
+    const r = record({ provenance: { parcel_reference: prov("user_entered", "property") } });
+    expect(describeOrigin(r, "parcel_reference")).toBe("From the property");
+  });
 });

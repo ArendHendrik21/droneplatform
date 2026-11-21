@@ -97,10 +97,12 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   the zone it was made in, so changing the setting never reinterprets an
   existing record. Still fixed: the DJI file-name timestamp (item 4) and the
   XAG local start (item 5) are not yet turned into `started_at` with it.
-- **Parcel reference from the property** - `parcel_reference` (Annex A item
-  4, the IACS land unit) is always entered per record. A `Property` has no
-  official parcel identifier yet; adding one (and importing it from a parcel
-  registry such as the Dutch BRP) would let records inherit it.
+- ~~**Parcel reference from the property**~~ - resolved (alembic 0012):
+  `Property.parcel_reference` is entered once and new Application records
+  inherit it (provenance: user_entered, source "property") unless the
+  operator types another. Still open: importing it from a parcel registry -
+  BRP Gewaspercelen carries no parcel identifier, so that needs another
+  source per Member State.
 - **Crop and product master data** - crop name, EPPO code and authorisation
   number are free input with format checks only. A lookup against the Ctgb
   product register and the EPPO database would prevent typos, but adds an

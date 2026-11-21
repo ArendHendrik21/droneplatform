@@ -128,7 +128,11 @@ export default function ApplicationRecordForm({
           name="parcel_reference"
           label="Parcel reference"
           initial={v.parcel_reference}
-          hint="Official parcel (IACS) identifier"
+          hint={
+            record
+              ? "Official parcel (IACS) identifier"
+              : "Official parcel (IACS) identifier - left empty, the property's is used"
+          }
         />
         <Field
           name="area_treated_ha"
