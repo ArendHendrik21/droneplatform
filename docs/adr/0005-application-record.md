@@ -151,6 +151,22 @@ the product label states them). The system never states that a record is
 compliant or that an operation is legal (CLAUDE.md non-negotiables;
 SECURITY.md §21, §23).
 
+## Correction (2026-11-22): a flight's spray rate is not the product dose
+
+The first version prefilled `dose_value` from a flight's dosage when all
+flights agreed on a per-hectare value. That was wrong. Annex A item 3 is
+the amount of *product* per hectare; a drone measures only liquid. XAG's
+"dosage" (4.47 ml/m² = 44.7 L/ha in the real export) and DJI's application
+rate are spray liquid - product plus water - per area; 44.7 L/ha of liquid
+can carry 1.5 L/ha of product. The product dose comes from the tank mix.
+
+Prefill now never fills `dose_value`/`dose_unit` from flight data and
+leaves a note with the reported spray rate. `quantity_applied_value` is
+still prefilled from the flights' measured volume, with a note that it is
+spray liquid, not product quantity. Whether that field should hold the
+liquid or the product quantity is open (docs/BACKLOG.md); the flight page
+now labels the flight values "Spray liquid" and "Spray rate (liquid)".
+
 ## Consequences
 
 - One new table (`application_records`) with the standard tenant RLS and

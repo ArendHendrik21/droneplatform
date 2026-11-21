@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from app.application_records.models import DoseUnit, QuantityUnit
+from app.application_records.models import QuantityUnit
 from app.application_records.prefill import FlightFacts, ParcelAreaFacts, propose_from_flights
 from app.flights.normalization.models import DerivationType
 
@@ -149,29 +149,10 @@ def test_no_volume_on_any_flight_adds_no_note() -> None:
     assert not any("Quantity" in note for note in result.notes)
 
 
-def test_product_and_dose_only_when_the_flights_agree_and_dose_is_per_hectare() -> None:
-    agree = [
-        _flight(application_product="Product X", application_dosage_value=Decimal("1.5"),
-                application_dosage_unit="L/ha"),
-        _flight(application_product="Product X", application_dosage_value=Decimal("1.5"),
-                application_dosage_unit="l/ha"),
-    ]
-    # Unit spelling differs ("L/ha" vs "l/ha"), so the flights do not agree on
-    # the raw unit - dose is left for the operator rather than normalised
-    # across flights.
+def test_product_name_only_when_the_flights_agree() -> None:
+    agree = [_flight(application_product="Product X"), _flight(application_product="Product X")]
     result = propose_from_flights(agree)
     assert result.values["product_name"].value == "Product X"
-    assert "dose_value" not in result.values
-
-    same = [_flight(application_dosage_value=Decimal("1.5"), application_dosage_unit="L/ha")] * 2
-    result = propose_from_flights(same)
-    assert result.values["dose_value"].value == Decimal("1.5")
-    assert result.values["dose_unit"].value is DoseUnit.LITRES_PER_HECTARE
-
-    per_mu = [_flight(application_dosage_value=Decimal("2"), application_dosage_unit="L/mu")]
-    result = propose_from_flights(per_mu)
-    assert "dose_value" not in result.values
-    assert any("not per hectare" in note for note in result.notes)
 
     disagree = [_flight(application_product="A"), _flight(application_product="B")]
     result = propose_from_flights(disagree)
@@ -243,3 +224,19 @@ def test_parcel_coverage_with_a_flight_lacking_coverage_is_not_used() -> None:
     result = propose_from_flights(flights, parcel=_parcel(flights_without_coverage=1))
     assert "area_treated_m2" not in result.values
     assert any("Area treated" in note and "1 of 2" in note for note in result.notes)
+
+
+def test_a_flight_spray_rate_is_never_the_product_dose() -> None:
+    # XAG "dosage" 4.47 ml/m² = 44.7 L/ha of spray liquid, not product.
+    flights = [_flight(application_dosage_value=Decimal("44.7"), application_dosage_unit="L/ha")] * 2
+    result = propose_from_flights(flights)
+    assert "dose_value" not in result.values
+    assert "dose_unit" not in result.values
+    note = next(n for n in result.notes if n.startswith("Dose:"))
+    assert "44.7 L/ha" in note and "spray liquid" in note
+
+
+def test_quantity_from_flights_is_labelled_as_spray_liquid() -> None:
+    result = propose_from_flights([_flight(application_volume_liters=Decimal("38.441"))])
+    assert result.values["quantity_applied_value"].value == Decimal("38.441")
+    assert any(n.startswith("Quantity applied: the spray liquid") for n in result.notes)

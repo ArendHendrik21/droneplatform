@@ -200,12 +200,12 @@ export default async function FlightDetailPage({
               derivation={derivationOf("application_product")}
             />
             <DataValue
-              label="Volume"
+              label="Spray liquid"
               value={flight.application_volume_liters !== null ? `${flight.application_volume_liters} L` : null}
               derivation={derivationOf("application_volume_liters")}
             />
             <DataValue
-              label="Dosage rate"
+              label="Spray rate (liquid)"
               value={
                 flight.application_dosage_value !== null
                   ? `${flight.application_dosage_value} ${flight.application_dosage_unit ?? ""}`.trim()
