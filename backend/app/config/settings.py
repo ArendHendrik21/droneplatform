@@ -45,6 +45,12 @@ class Settings(BaseSettings):
 
     max_upload_size_bytes: int = Field(default=200 * 1024 * 1024)  # 200 MB
 
+    # BRP Gewaspercelen (RVO via PDOK, public domain) - property boundary
+    # lookup by point (app/properties/brp.py).
+    brp_parcels_url: str = Field(
+        default="https://api.pdok.nl/rvo/gewaspercelen/ogc/v1/collections/brpgewas/items"
+    )
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]

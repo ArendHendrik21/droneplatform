@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { Geometry } from "geojson";
 import { backendFetch, BackendError } from "@/lib/backend";
+import { parseLatLon } from "@/lib/coordinates";
 
 export async function updateProperty(propertyId: string, formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
@@ -64,4 +65,34 @@ export async function importBoundaryGeoJson(propertyId: string, formData: FormDa
   if (result.error) {
     throw new Error(result.error);
   }
+}
+
+export type BrpImportState = { error: string | null; saved: boolean };
+
+// POST /properties/{id}/boundary/from-brp: the registered BRP parcel at a
+// point becomes the next boundary version (backend/app/properties/brp.py).
+export async function importBoundaryFromBrp(
+  propertyId: string,
+  _prevState: BrpImportState,
+  formData: FormData
+): Promise<BrpImportState> {
+  const point = parseLatLon(String(formData.get("coordinates") ?? ""));
+  if (!point) {
+    return { error: "Enter latitude and longitude, e.g. 52.548, 5.735", saved: false };
+  }
+  try {
+    await backendFetch(`/api/v1/properties/${propertyId}/boundary/from-brp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(point),
+    });
+  } catch (error) {
+    if (error instanceof BackendError) {
+      const detail = (error.body as { detail?: unknown } | null)?.detail;
+      return { error: typeof detail === "string" ? detail : "Could not take the boundary from the BRP", saved: false };
+    }
+    throw error;
+  }
+  revalidatePath(`/properties/${propertyId}`);
+  return { error: null, saved: true };
 }

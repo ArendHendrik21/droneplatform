@@ -16,7 +16,7 @@ vi.mock("@/lib/backend", () => ({
   BackendError: MockBackendError,
 }));
 
-const { drawBoundary, importBoundaryGeoJson, updateProperty } = await import("./actions");
+const { drawBoundary, importBoundaryFromBrp, importBoundaryGeoJson, updateProperty } = await import("./actions");
 
 describe("updateProperty", () => {
   beforeEach(() => {
@@ -109,5 +109,31 @@ describe("importBoundaryGeoJson", () => {
       "/api/v1/properties/prop-1/boundary/import",
       expect.objectContaining({ method: "POST" })
     );
+  });
+});
+
+describe("importBoundaryFromBrp", () => {
+  beforeEach(() => {
+    backendFetchMock.mockReset();
+  });
+
+  it("posts the parsed point", async () => {
+    backendFetchMock.mockResolvedValue({ id: "b-2" });
+    const fd = new FormData();
+    fd.set("coordinates", "52.548, 5.735");
+    const state = await importBoundaryFromBrp("prop-1", { error: null, saved: false }, fd);
+    expect(state).toEqual({ error: null, saved: true });
+    expect(backendFetchMock).toHaveBeenCalledWith(
+      "/api/v1/properties/prop-1/boundary/from-brp",
+      expect.objectContaining({ body: JSON.stringify({ latitude: 52.548, longitude: 5.735 }) })
+    );
+  });
+
+  it("explains an unreadable point without calling the backend", async () => {
+    const fd = new FormData();
+    fd.set("coordinates", "Dronten");
+    const state = await importBoundaryFromBrp("prop-1", { error: null, saved: false }, fd);
+    expect(state.error).toMatch(/latitude and longitude/);
+    expect(backendFetchMock).not.toHaveBeenCalled();
   });
 });
