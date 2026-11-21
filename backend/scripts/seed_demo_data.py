@@ -1,8 +1,9 @@
 """Fill a development organization with a realistic demo dossier.
 
-For showing the platform to an operator or a partner: three customers,
-three properties and three jobs, built from real DJI Agras and XAG exports
-plus one synthetic file, each run through the real pipeline (object storage,
+For showing the platform to an operator or a partner: four customers,
+four properties and four jobs, built from real DJI Agras and XAG exports
+plus synthetic files (one mission file, and generated DJI flights over a
+Dutch parcel - scripts/synthetic_flights.py), each run through the real pipeline (object storage,
 processing run, parser, normalization, coverage, provenance) and each with
 an Application record prefilled from its flights. Nothing here is faked
 downstream of the source files; what the platform cannot know (crop, parcel
@@ -17,6 +18,11 @@ Usage:
     # all 19 DJI demo flights instead of the 3 in fixtures/:
     uv run python scripts/seed_demo_data.py --org-slug demo --user-id <uuid> \\
         --dji-source "C:/Users/.../T50 data/Demo DJI Flight Logs.zip"
+    # the Dutch synthetic job over a real BRP parcel instead of the
+    # illustrative one (first parcel in the file; see
+    # scripts/generate_synthetic_flights.py brp):
+    uv run python scripts/seed_demo_data.py --org-slug demo --user-id <uuid> \\
+        --parcels percelen.geojson
 
 Safe to run twice: a job whose reference already exists is skipped, never
 duplicated or overwritten.
@@ -25,15 +31,17 @@ duplicated or overwritten.
 import argparse
 import asyncio
 import io
+import json
+import sys
 import uuid
 import zipfile
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
 from geoalchemy2.shape import to_shape
-from shapely.geometry import mapping
+from shapely.geometry import Polygon, mapping
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -56,10 +64,14 @@ from app.shared.db import engine as shared_engine
 from app.shared.db import tenant_session
 from app.shared.storage import StorageService
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import synthetic_flights  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DJI_FIXTURES = REPO_ROOT / "fixtures" / "dji-agras" / "agms-demo"
 XAG_FIXTURE = REPO_ROOT / "fixtures" / "xag" / "xag_demo_export.kml"
 SYNTHETIC_FIXTURE = REPO_ROOT / "backend" / "tests" / "fixtures" / "dji" / "sample_agras_mission.kml"
+ILLUSTRATIVE_PARCEL = REPO_ROOT / "fixtures" / "synthetic" / "illustratief_perceel_dronten.geojson"
 
 # Every name starts with "Demo" so demo records can never be mistaken for a
 # real customer in the same organization.
@@ -75,6 +87,9 @@ class DemoJob:
     planned_date: date
     files: list[tuple[str, bytes]] = field(default_factory=list)
     derive_boundary_from_flight: bool = False
+    # A boundary imported as-is (a parcel registry export), set before the
+    # flights are processed - the operator's normal order of work.
+    imported_boundary: Polygon | None = None
     complete_record: bool = False
 
 
@@ -90,7 +105,32 @@ def load_kml_files(source: Path) -> list[tuple[str, bytes]]:
     return [(source.name, source.read_bytes())]
 
 
-def demo_jobs(dji_source: Path) -> list[DemoJob]:
+def synthetic_dutch_job(parcels_geojson: dict) -> DemoJob:
+    """Generated DJI flights over the first parcel in the file, with that
+    parcel imported as the property boundary. Every file is marked synthetic
+    (scripts/synthetic_flights.py)."""
+    parcel, props = synthetic_flights.parcels_from_geojson(parcels_geojson)[0]
+    start = datetime(2026, 5, 12, 8, 30, tzinfo=synthetic_flights.ZoneInfo("Europe/Amsterdam"))
+    plan = synthetic_flights.SprayPlan()
+    job = synthetic_flights.plan_job(parcel, plan=plan, start=start, seed=1)
+    files = []
+    for flight in job.flights:
+        record_id = f"R{9_000_000_000 + flight.index}"
+        name = synthetic_flights.dji_agms_filename(flight, record_id, filename_tz="Asia/Shanghai")
+        files.append((name, synthetic_flights.dji_agms_kml(flight, plan, record_id=record_id)))
+    label = str(props.get("naam") or props.get("gewas") or "BRP-perceel")
+    return DemoJob(
+        reference=f"{DEMO_REFERENCE_PREFIX} · Nederlands perceel, synthetische DJI-vluchten",
+        customer="Demo: Maatschap Polderzicht",
+        property_name=f"Demo: {label}",
+        service="Gewasbescherming, spuitdrone",
+        planned_date=start.date(),
+        files=files,
+        imported_boundary=parcel,
+    )
+
+
+def demo_jobs(dji_source: Path, parcels: Path = ILLUSTRATIVE_PARCEL) -> list[DemoJob]:
     return [
         DemoJob(
             reference=f"{DEMO_REFERENCE_PREFIX} · DJI Agras, echte export (Iowa, okt 2025)",
@@ -119,6 +159,7 @@ def demo_jobs(dji_source: Path) -> list[DemoJob]:
             derive_boundary_from_flight=True,
             complete_record=True,
         ),
+        synthetic_dutch_job(json.loads(parcels.read_text(encoding="utf-8"))),
     ]
 
 
@@ -216,6 +257,17 @@ async def seed_demo(
             session.add(job)
             await session.flush()
             job_id, property_id = job.id, prop.id
+            if demo.imported_boundary is not None:
+                await boundary_service.create_boundary_version(
+                    session,
+                    organization_id=organization_id,
+                    property_id=property_id,
+                    geometry_wgs84=boundary_service.parse_boundary_geometry(
+                        mapping(demo.imported_boundary)
+                    ),
+                    source_type=PropertyBoundarySource.IMPORTED,
+                    created_by_user_id=user_id,
+                )
             await record_audit_event(
                 session,
                 organization_id=organization_id,
@@ -297,7 +349,9 @@ async def _resolve_organization(slug: str) -> uuid.UUID:
 async def _main(args: argparse.Namespace) -> None:
     organization_id = await _resolve_organization(args.org_slug)
     report = await seed_demo(
-        organization_id=organization_id, user_id=args.user_id, jobs=demo_jobs(Path(args.dji_source))
+        organization_id=organization_id,
+        user_id=args.user_id,
+        jobs=demo_jobs(Path(args.dji_source), Path(args.parcels)),
     )
     await shared_engine.dispose()
     for reference in report.jobs_created:
@@ -319,6 +373,12 @@ def main() -> None:
         "--dji-source",
         default=str(DJI_FIXTURES),
         help="Directory or .zip with DJI Agras KMLs (default: the 3 in fixtures/)",
+    )
+    parser.add_argument(
+        "--parcels",
+        default=str(ILLUSTRATIVE_PARCEL),
+        help="GeoJSON parcel for the synthetic Dutch job "
+        "(default: an illustrative shape, not BRP data)",
     )
     asyncio.run(_main(parser.parse_args()))
 

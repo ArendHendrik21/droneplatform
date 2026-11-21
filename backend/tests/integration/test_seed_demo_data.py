@@ -50,26 +50,37 @@ async def _make_org() -> tuple[uuid.UUID, uuid.UUID]:
     return org_id, user_id
 
 
-async def test_seed_builds_three_demo_jobs_through_the_real_pipeline() -> None:
+async def test_seed_builds_four_demo_jobs_through_the_real_pipeline() -> None:
     org_id, user_id = await _make_org()
     jobs = seed_module.demo_jobs(seed_module.DJI_FIXTURES)
 
+    synthetic_flight_count = len(jobs[3].files)
+    assert synthetic_flight_count > 1
+
     report = await seed_module.seed_demo(organization_id=org_id, user_id=user_id, jobs=jobs)
 
-    assert len(report.jobs_created) == 3
+    assert len(report.jobs_created) == 4
     assert report.flights_failed == []
-    assert report.flights_processed == 3 + 1 + 1
-    assert report.records_created == 3
+    assert report.flights_processed == 3 + 1 + 1 + synthetic_flight_count
+    assert report.records_created == 4
 
     flights = await _owner_query(select(Flight).where(Flight.organization_id == org_id))
     assert {f.source_format.value for f in flights} == {"dji_kml", "xag_kml"}
     assert all(f.parser_version == "2" for f in flights)
 
-    # XAG and synthetic jobs get a property boundary derived from the flight.
+    # XAG and synthetic-mission jobs get a property boundary derived from the
+    # flight; the Dutch synthetic job gets its parcel imported.
     boundaries = await _owner_query(
         select(PropertyBoundary).where(PropertyBoundary.organization_id == org_id)
     )
-    assert len(boundaries) == 2
+    assert sorted(b.source_type.value for b in boundaries) == [
+        "derived_from_flight", "derived_from_flight", "imported",
+    ]
+    synthetic = [
+        f for f in flights
+        if (f.source_specific_data or {}).get("dji", {}).get("Aircraft Name") == "SYNTH Agras T50"
+    ]
+    assert len(synthetic) == synthetic_flight_count
 
     records = await _owner_query(select(ApplicationRecord).where(ApplicationRecord.organization_id == org_id))
     complete = [r for r in records if r.authorisation_number == "DEMO-00000"]
@@ -81,8 +92,8 @@ async def test_seed_builds_three_demo_jobs_through_the_real_pipeline() -> None:
     # Second run: nothing duplicated.
     again = await seed_module.seed_demo(organization_id=org_id, user_id=user_id, jobs=jobs)
     assert again.jobs_created == []
-    assert len(again.jobs_skipped) == 3
-    assert len(await _owner_query(select(Job).where(Job.organization_id == org_id))) == 3
+    assert len(again.jobs_skipped) == 4
+    assert len(await _owner_query(select(Job).where(Job.organization_id == org_id))) == 4
 
 
 def test_load_kml_files_reads_a_directory_and_a_zip(tmp_path: Path) -> None:

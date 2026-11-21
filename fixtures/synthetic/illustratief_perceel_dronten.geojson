@@ -1,0 +1,39 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "naam": "Illustratief perceel bij Dronten (geen BRP-data)",
+        "toelichting": "Met de hand getekende vorm voor demo's en tests. Niet uit de BRP; kan echte percelen, sloten of wegen overlappen. Voor echte perceelgrenzen: generate_synthetic_flights.py brp."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              5.7308156,
+              52.5464141
+            ],
+            [
+              5.7338697,
+              52.5451086
+            ],
+            [
+              5.7391664,
+              52.5496162
+            ],
+            [
+              5.7361108,
+              52.5508445
+            ],
+            [
+              5.7308156,
+              52.5464141
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}
