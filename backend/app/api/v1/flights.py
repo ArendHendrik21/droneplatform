@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import record_audit_event
 from app.auth.context import RequestContext
-from app.auth.dependencies import get_request_context
+from app.auth.dependencies import require_staff_role
 from app.flights.ingestion import service as ingestion_service
 from app.flights.ingestion.models import FlightSourceFile
 from app.flights.normalization import linking
@@ -65,7 +65,7 @@ async def upload_flight(
     job_id: uuid.UUID = Form(...),
     file: UploadFile = File(...),
     force: bool = Form(default=False),
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> FlightUploadResponse:
     job = await session.get(Job, job_id)
@@ -164,7 +164,7 @@ async def upload_flight(
 @router.get("/processing-runs/{run_id}", response_model=ProcessingRunResponse)
 async def get_processing_run(
     run_id: uuid.UUID,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> ProcessingRunResponse:
     run = await processing_service.get_processing_run(session, run_id)
@@ -183,7 +183,7 @@ async def _get_flight_or_404(session: AsyncSession, flight_id: uuid.UUID) -> Fli
 @router.get("/flights/{flight_id}", response_model=FlightDetailResponse)
 async def get_flight_detail(
     flight_id: uuid.UUID,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> FlightDetailResponse:
     flight = await _get_flight_or_404(session, flight_id)
@@ -255,7 +255,7 @@ _IN_FLIGHT_STATUSES = (
 async def reprocess_flight(
     flight_id: uuid.UUID,
     background_tasks: BackgroundTasks,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> FlightReprocessResponse:
     """Reprocess a Flight's primary (geometry-defining) source file with the
@@ -336,7 +336,7 @@ async def reprocess_flight(
 @router.get("/flights/{flight_id}/map")
 async def get_flight_map(
     flight_id: uuid.UUID,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict:
     """GeoJSON FeatureCollection for MapLibre (ARCHITECTURE.md §16). Only
@@ -382,7 +382,7 @@ async def get_flight_map(
 @router.get("/flights/{flight_id}/provenance", response_model=list[ProvenanceEntryResponse])
 async def get_flight_provenance(
     flight_id: uuid.UUID,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[FlightValueProvenance]:
     await _get_flight_or_404(session, flight_id)
@@ -397,7 +397,7 @@ async def get_flight_provenance(
 )
 async def list_enrichment_rows(
     source_file_id: uuid.UUID,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[FlightSourceLink]:
     """Every row-resolution outcome for an enrichment source file (ADR 0002) -
@@ -417,7 +417,7 @@ async def attach_enrichment_row(
     source_file_id: uuid.UUID,
     row_index: int,
     payload: AttachEnrichmentRowRequest,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> FlightSourceLink:
     """Manually resolve an AMBIGUOUS/UNMATCHED enrichment row to a specific
@@ -518,7 +518,7 @@ async def attach_enrichment_row(
 @router.get("/flights/{flight_id}/export")
 async def export_flight(
     flight_id: uuid.UUID,
-    context: RequestContext = Depends(get_request_context),
+    context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> dict:
     """First structured customer export (PROJECT_SPEC.md §14, §24). Reads only
