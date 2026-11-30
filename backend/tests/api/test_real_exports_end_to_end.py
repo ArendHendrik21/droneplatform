@@ -48,6 +48,8 @@ async def test_real_dji_export_end_to_end(api_client: httpx.AsyncClient, mint_to
     assert flight["duration_seconds"] == 461.899
     assert flight["application_volume_liters"] == 38.441
     assert flight["started_at"] is None
+    # The flight page shows the same file-name time as the job page.
+    assert flight["filename_timestamp"] == "2025-10-01T05:34:22"
     # Coverage is calculable from the route and Route Spacing alone.
     assert flight["covered_area_m2"] is not None and flight["covered_area_m2"] > 10_000
     assert "start_time_from_filename_timezone_unverified" in flight["quality_warnings"]

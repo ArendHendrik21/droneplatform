@@ -17,16 +17,16 @@ export default function VoidRecordForm({ jobId, recordId }: { jobId: string; rec
       <input
         name="reason"
         placeholder="Reason, e.g. entered twice"
-        className="min-w-64 flex-1 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+        className="min-w-64 flex-1 rounded-md border border-rule px-2 py-1.5 text-sm"
       />
       <button
         type="submit"
         disabled={isPending}
-        className="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 disabled:opacity-50"
+        className="rounded-md border border-red-300 px-3 py-1.5 text-sm font-medium text-danger disabled:opacity-50"
       >
         {isPending ? "Voiding..." : "Void record"}
       </button>
-      {state.error && <span className="text-sm text-red-600">{state.error}</span>}
+      {state.error && <span className="text-sm text-danger">{state.error}</span>}
     </form>
   );
 }

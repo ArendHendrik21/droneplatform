@@ -16,19 +16,19 @@ export default function UploadForm({ jobId }: { jobId: string }) {
         name="file"
         accept=".kml,.kmz,.xlsx"
         required
-        className="text-sm text-gray-700 file:mr-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm"
+        className="text-sm text-ink file:mr-3 file:rounded-md file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:text-sm"
       />
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        className="btn"
       >
         {pending ? "Uploading..." : "Upload file"}
       </button>
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-danger">{state.error}</p>}
       {state.warnings.map((w) => (
-        <p key={w} className="text-sm text-amber-700">
+        <p key={w} className="text-sm text-warn">
           {w}
         </p>
       ))}

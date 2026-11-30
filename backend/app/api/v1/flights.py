@@ -239,6 +239,7 @@ async def get_flight_detail(
         has_field_boundary=flight.field_boundary_geometry is not None,
         has_coverage=flight.coverage_geometry is not None,
         quality_warnings=flight.quality_warnings or [],
+        filename_timestamp=(flight.task_metadata or {}).get("filename_timestamp"),
     )
 
 

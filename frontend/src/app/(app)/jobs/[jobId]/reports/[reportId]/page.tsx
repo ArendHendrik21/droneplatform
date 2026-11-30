@@ -23,18 +23,18 @@ import DeliveriesSection from "./DeliveriesSection";
 
 function Value({ text, missing = UNAVAILABLE }: { text: string | null | undefined; missing?: string }) {
   if (text === null || text === undefined || text === "") {
-    return <span className="italic text-gray-400">{missing}</span>;
+    return <span className="italic text-faint">{missing}</span>;
   }
   return <>{text}</>;
 }
 
 function KeyValues({ rows, missing }: { rows: [string, string | null | undefined][]; missing?: string }) {
   return (
-    <dl className="divide-y divide-gray-200 border-y border-gray-200 text-sm">
+    <dl className="divide-y divide-rule border-y border-rule text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="grid grid-cols-3 gap-4 py-1.5">
-          <dt className="font-medium text-gray-900">{label}</dt>
-          <dd className="col-span-2 text-gray-900">
+          <dt className="font-medium text-ink">{label}</dt>
+          <dd className="col-span-2 text-ink">
             <Value text={value} missing={missing} />
           </dd>
         </div>
@@ -44,7 +44,7 @@ function KeyValues({ rows, missing }: { rows: [string, string | null | undefined
 }
 
 function Heading({ children }: { children: React.ReactNode }) {
-  return <h2 className="mt-8 mb-2 text-base font-semibold text-gray-900">{children}</h2>;
+  return <h2 className="mt-8 mb-2 text-base font-semibold text-ink">{children}</h2>;
 }
 
 function asCollection(map: unknown): FeatureCollection {
@@ -58,7 +58,7 @@ function Coverage({ section }: { section: ReportSnapshot["sections"]["coverage"]
     <>
       <Heading>Dekking</Heading>
       {section.covered_m2 === undefined ? (
-        <p className="text-sm text-gray-700">{section.status_text ?? "De dekking is niet berekend."}</p>
+        <p className="text-sm text-ink">{section.status_text ?? "De dekking is niet berekend."}</p>
       ) : (
         <KeyValues
           rows={[
@@ -80,7 +80,7 @@ function Coverage({ section }: { section: ReportSnapshot["sections"]["coverage"]
         </div>
       )}
       {section.covered_m2 !== undefined && (
-        <p className="mt-2 text-xs text-gray-500">
+        <p className="mt-2 text-xs text-muted">
           {section.method} Rekenstelsel {section.calculation_crs}, methode versie {section.algorithm_version},
           perceelgrens versie {section.boundary_version}.
         </p>
@@ -105,7 +105,7 @@ export default async function ReportPreviewPage({
   if (report.job_id !== jobId) notFound();
 
   const back = (
-    <Link href={`/jobs/${jobId}`} className="text-sm text-gray-500 hover:text-gray-700">
+    <Link href={`/jobs/${jobId}`} className="text-sm text-muted hover:text-ink">
       &larr; Job
     </Link>
   );
@@ -114,7 +114,7 @@ export default async function ReportPreviewPage({
     return (
       <div className="space-y-2">
         {back}
-        <p className="text-sm text-gray-700">
+        <p className="text-sm text-ink">
           Version {report.version} is {report.status === "failed" ? "failed" : "still being generated"}.
         </p>
       </div>
@@ -134,22 +134,22 @@ export default async function ReportPreviewPage({
         {back}
         <a
           href={`/api/reports/${report.id}/pdf`}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+          className="btn"
         >
           Download PDF
         </a>
       </div>
-      <p className="mt-2 text-xs text-gray-400">
+      <p className="mt-2 text-xs text-faint">
         Preview of version {report.version} - exactly what the PDF shows. SHA-256 of the PDF:{" "}
         <span className="font-mono">{report.pdf_sha256}</span>
       </p>
 
       <DeliveriesSection jobId={jobId} reportId={report.id} deliveries={deliveries} />
 
-      <h2 className="mt-8 text-sm font-semibold text-gray-900">The report</h2>
-      <article className="mt-2 rounded-md border border-gray-200 bg-white p-8">
-        <h1 className="text-2xl font-bold text-gray-900">Behandelrapport</h1>
-        <p className="mb-4 text-gray-500">Opdracht {job.reference}</p>
+      <h2 className="mt-8 text-sm font-semibold text-ink">The report</h2>
+      <article className="mt-2 rounded-md border border-rule bg-white p-8">
+        <h1 className="text-2xl font-bold text-ink">Behandelrapport</h1>
+        <p className="mb-4 text-muted">Opdracht {job.reference}</p>
         <KeyValues
           rows={[
             ["Opdrachtgever", job.customer_name],
@@ -194,10 +194,10 @@ export default async function ReportPreviewPage({
           <>
             <Heading>Vluchten</Heading>
             {flights.items.length === 0 ? (
-              <p className="text-sm text-gray-700">Er zijn geen vluchten aan deze opdracht gekoppeld.</p>
+              <p className="text-sm text-ink">Er zijn geen vluchten aan deze opdracht gekoppeld.</p>
             ) : (
               <table className="w-full text-left text-sm">
-                <thead className="bg-gray-50 text-xs text-gray-700">
+                <thead className="border-b border-rule text-xs text-muted">
                   <tr>
                     {["Datum", "Tijd", "Soort", "Toestel", "Duur", "Oppervlak", "Volume"].map((h) => (
                       <th key={h} className="px-2 py-1.5 font-semibold">
@@ -206,7 +206,7 @@ export default async function ReportPreviewPage({
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-200">
+                <tbody className="divide-y divide-rule">
                   {flights.items.map((item) => (
                     <tr key={item.flight_id}>
                       <td className="px-2 py-1.5">
@@ -242,7 +242,7 @@ export default async function ReportPreviewPage({
               </table>
             )}
             {flights.items.some((i) => i.time_source === "file_name_unverified") && (
-              <p className="mt-2 text-xs text-gray-500">
+              <p className="mt-2 text-xs text-muted">
                 * Tijd uit de bestandsnaam van de drone; de tijdzone daarvan is niet bevestigd.
               </p>
             )}
@@ -253,31 +253,31 @@ export default async function ReportPreviewPage({
           <>
             <Heading>Registratie gewasbescherming</Heading>
             {!application.records || application.records.length === 0 ? (
-              <p className="text-sm text-gray-700">Voor deze opdracht is geen registratie vastgelegd.</p>
+              <p className="text-sm text-ink">Voor deze opdracht is geen registratie vastgelegd.</p>
             ) : (
               <>
-                <p className="mb-2 text-xs text-gray-500">{application.note}</p>
+                <p className="mb-2 text-xs text-muted">{application.note}</p>
                 {application.records.map((record, index) => (
                   <div key={record.record_id} className="mb-4">
                     {application.records!.length > 1 && (
-                      <h3 className="mb-1 text-sm font-semibold text-gray-900">Registratie {index + 1}</h3>
+                      <h3 className="mb-1 text-sm font-semibold text-ink">Registratie {index + 1}</h3>
                     )}
                     <table className="w-full text-left text-sm">
-                      <thead className="bg-gray-50 text-xs text-gray-700">
+                      <thead className="border-b border-rule text-xs text-muted">
                         <tr>
                           <th className="px-2 py-1.5 font-semibold">Gegeven</th>
                           <th className="px-2 py-1.5 font-semibold">Waarde</th>
                           <th className="px-2 py-1.5 font-semibold">Herkomst</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-200">
+                      <tbody className="divide-y divide-rule">
                         {recordDisplayRows(record).map((row) => (
                           <tr key={row.label}>
                             <td className="px-2 py-1.5 font-medium">{row.label}</td>
                             <td className="px-2 py-1.5">
                               <Value text={row.value} missing={NOT_FILLED} />
                             </td>
-                            <td className="px-2 py-1.5 text-gray-600">{row.origin}</td>
+                            <td className="px-2 py-1.5 text-muted">{row.origin}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -292,8 +292,8 @@ export default async function ReportPreviewPage({
         {snapshot.operator_note && (
           <>
             <Heading>Opmerking van de uitvoerder</Heading>
-            <p className="text-sm whitespace-pre-line text-gray-900">{snapshot.operator_note}</p>
-            <p className="mt-1 text-xs text-gray-500">Deze tekst is door de uitvoerder zelf geschreven.</p>
+            <p className="text-sm whitespace-pre-line text-ink">{snapshot.operator_note}</p>
+            <p className="mt-1 text-xs text-muted">Deze tekst is door de uitvoerder zelf geschreven.</p>
           </>
         )}
 
@@ -302,22 +302,22 @@ export default async function ReportPreviewPage({
         )}
         {quality.included &&
           (quality.items && quality.items.length > 0 ? (
-            <ul className="list-disc space-y-1 pl-5 text-sm text-gray-900">
+            <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
               {quality.items.map((item, index) => (
                 <li key={`${item.code}-${index}`}>{item.text}</li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-gray-700">Geen meldingen bij de gegevens van deze opdracht.</p>
+            <p className="text-sm text-ink">Geen meldingen bij de gegevens van deze opdracht.</p>
           ))}
         {snapshot.excluded_sections.length > 0 && (
-          <p className="mt-2 text-sm text-gray-900">
+          <p className="mt-2 text-sm text-ink">
             Op verzoek van de uitvoerder niet in dit rapport opgenomen:{" "}
             {snapshot.excluded_sections.map((e) => e.title).join(", ")}.
           </p>
         )}
 
-        <p className="mt-8 text-xs text-gray-500">{snapshot.disclaimer}</p>
+        <p className="mt-8 text-xs text-muted">{snapshot.disclaimer}</p>
       </article>
     </div>
   );

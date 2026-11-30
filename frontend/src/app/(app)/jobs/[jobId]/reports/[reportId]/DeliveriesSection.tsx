@@ -29,19 +29,19 @@ export default function DeliveriesSection({
 
   return (
     <section className="mt-6">
-      <h2 className="text-sm font-semibold text-gray-900">Delivery to the customer</h2>
-      <p className="mt-1 text-sm text-gray-500">
+      <h2 className="section-title">Delivery to the customer</h2>
+      <p className="mt-1 text-sm text-muted">
         Record each time this version reaches the customer. Records cannot be changed afterwards; a
         share link can be revoked.
       </p>
 
-      <form action={formAction} className="mt-3 space-y-3 rounded-md border border-gray-200 bg-white p-4">
+      <form action={formAction} className="mt-3 space-y-3 rounded-md border border-rule bg-white p-4">
         <div className="flex flex-wrap gap-2">
           <select
             name="channel"
             value={channel}
             onChange={(e) => setChannel(e.target.value as ReportDeliveryChannel)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="field"
           >
             {DELIVERY_CHANNELS.map((c) => (
               <option key={c.value} value={c.value}>
@@ -54,15 +54,15 @@ export default function DeliveriesSection({
             required
             maxLength={320}
             placeholder="Recipient (name or e-mail)"
-            className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="flex-1 field"
           />
           {channel === "share_link" ? (
-            <label className="flex items-center gap-2 text-sm text-gray-700">
+            <label className="flex items-center gap-2 text-sm text-ink">
               valid for
               <select
                 name="link_valid_days"
                 defaultValue="14"
-                className="rounded-md border border-gray-300 px-2 py-2 text-sm"
+                className="field"
               >
                 {[3, 7, 14, 30].map((d) => (
                   <option key={d} value={d}>
@@ -80,7 +80,7 @@ export default function DeliveriesSection({
                 onChange={(e) =>
                   setOffset(e.target.value ? new Date(e.target.value).getTimezoneOffset() : 0)
                 }
-                className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+                className="field"
               />
               <input type="hidden" name="tz_offset_minutes" value={offset} />
             </>
@@ -90,19 +90,19 @@ export default function DeliveriesSection({
           name="note"
           maxLength={1000}
           placeholder="Note (internal, optional)"
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+          className="w-full field"
         />
-        {hint && <p className="text-xs text-gray-500">{hint}</p>}
+        {hint && <p className="text-xs text-muted">{hint}</p>}
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="btn"
         >
           {channel === "share_link" ? "Create link" : "Record delivery"}
         </button>
-        {state.error && <p className="text-sm text-red-700">{state.error}</p>}
+        {state.error && <p className="text-sm text-danger">{state.error}</p>}
         {state.linkUrl && (
-          <div className="rounded-md bg-green-50 p-3 text-sm text-green-900">
+          <div className="border-l-0 border-t border-rule pt-3 text-sm text-ink">
             <p className="font-medium">Link created. Copy it now - it is not shown again.</p>
             <div className="mt-2 flex gap-2">
               <input
@@ -110,7 +110,7 @@ export default function DeliveriesSection({
                 value={state.linkUrl}
                 aria-label="Share link"
                 onFocus={(e) => e.target.select()}
-                className="flex-1 rounded-md border border-green-200 bg-white px-2 py-1 font-mono text-xs"
+                className="field flex-1 py-1 font-mono text-xs"
               />
               <button
                 type="button"
@@ -118,7 +118,7 @@ export default function DeliveriesSection({
                   await navigator.clipboard.writeText(state.linkUrl!);
                   setCopied(true);
                 }}
-                className="rounded-md border border-green-300 px-3 py-1 text-xs font-medium"
+                className="text-action"
               >
                 {copied ? "Copied" : "Copy"}
               </button>
@@ -128,18 +128,18 @@ export default function DeliveriesSection({
       </form>
 
       {deliveries.length > 0 && (
-        <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+        <ul className="mt-3 list">
           {deliveries.map((d) => (
-            <li key={d.id} className="flex items-center justify-between px-4 py-3">
+            <li key={d.id} className="row">
               <div>
-                <p className="text-sm font-medium text-gray-900">
+                <p className="text-sm font-medium text-ink">
                   {d.recipient}{" "}
-                  <span className="text-xs font-normal text-gray-500">
+                  <span className="text-xs font-normal text-muted">
                     · {DELIVERY_CHANNELS.find((c) => c.value === d.channel)?.label ?? d.channel} ·{" "}
                     {new Date(d.sent_at).toLocaleString()}
                   </span>
                 </p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-muted">
                   {[describeLinkStatus(d), describeOpened(d), d.note].filter(Boolean).join(" · ")}
                 </p>
               </div>
@@ -147,7 +147,7 @@ export default function DeliveriesSection({
                 <button
                   type="button"
                   onClick={() => revokeReportLink(jobId, reportId, d.id)}
-                  className="text-sm font-medium text-red-700 hover:text-red-900"
+                  className="text-sm font-medium text-danger hover:text-red-900"
                 >
                   Revoke link
                 </button>

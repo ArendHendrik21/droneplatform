@@ -13,17 +13,18 @@ const DERIVATION_LABEL: Record<DerivationType, string> = {
   external_reference: "external",
 };
 
+// Provenance is read, not decorated: small muted text after the value.
 const DERIVATION_STYLE: Record<DerivationType, string> = {
-  source: "bg-blue-50 text-blue-700",
-  calculated: "bg-green-50 text-green-700",
-  inferred: "bg-amber-50 text-amber-700",
-  user_entered: "bg-purple-50 text-purple-700",
-  external_reference: "bg-gray-100 text-gray-700",
+  source: "text-faint",
+  calculated: "text-faint",
+  inferred: "text-warn",
+  user_entered: "text-faint",
+  external_reference: "text-faint",
 };
 
 export function DerivationBadge({ type }: { type: DerivationType }) {
   return (
-    <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${DERIVATION_STYLE[type]}`}>
+    <span className={`text-xs ${DERIVATION_STYLE[type]}`}>
       {DERIVATION_LABEL[type]}
     </span>
   );
@@ -42,11 +43,11 @@ export default function DataValue({
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <dt className="flex items-center gap-1.5 text-gray-500">
+      <dt className="flex items-center gap-1.5 text-muted">
         {label}
         {derivation && <DerivationBadge type={derivation} />}
       </dt>
-      <dd className={value === null ? "italic text-gray-400" : "text-gray-900"}>
+      <dd className={value === null ? "italic text-faint" : "text-ink"}>
         {value ?? "Not available in uploaded flight data"}
       </dd>
     </div>

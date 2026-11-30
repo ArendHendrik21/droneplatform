@@ -34,7 +34,7 @@ export default function UsePropertyBoundaryButton({
         type="button"
         onClick={handleClick}
         disabled={isPending || done}
-        className="rounded-md border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 disabled:opacity-50"
+        className="rounded-md border border-rule px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-50"
       >
         {done
           ? "Property boundary updated"
@@ -42,7 +42,7 @@ export default function UsePropertyBoundaryButton({
             ? "Saving..."
             : `Use this flight's boundary for ${propertyName ?? "this property"}`}
       </button>
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   );
 }

@@ -17,12 +17,12 @@ export default function ParcelCoverageSection({ coverage }: { coverage: ParcelCo
   if (coverage.status !== "ok") {
     return (
       <section>
-        <h2 className="text-sm font-semibold text-gray-900">Parcel coverage</h2>
-        <p className="mt-2 text-sm text-gray-500">{STATUS_EXPLANATION[coverage.status]}</p>
+        <h2 className="section-title">Parcel coverage</h2>
+        <p className="meta section-body">{STATUS_EXPLANATION[coverage.status]}</p>
         {coverage.status === "no_boundary" && coverage.property_id && (
           <Link
             href={`/properties/${coverage.property_id}`}
-            className="mt-1 inline-block text-sm font-medium text-blue-700 hover:text-blue-900"
+            className="mt-1 inline-block text-action"
           >
             Go to the property &rarr;
           </Link>
@@ -44,44 +44,44 @@ export default function ParcelCoverageSection({ coverage }: { coverage: ParcelCo
 
   return (
     <section>
-      <h2 className="text-sm font-semibold text-gray-900">Parcel coverage</h2>
-      <p className="mt-1 text-xs text-gray-400">
+      <h2 className="section-title">Parcel coverage</h2>
+      <p className="fine mt-1">
         Calculated from {coverage.application_flight_count} application flight
         {coverage.application_flight_count === 1 ? "" : "s"} (route &times; spray width) against the
         property&apos;s current boundary · {coverage.calculation_crs} · method v{coverage.algorithm_version}
       </p>
-      <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <dl className="numbers section-body grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-5">
         {stats.map(([label, value, detail]) => (
-          <div key={label} className="rounded-md border border-gray-200 bg-white px-3 py-2">
-            <dt className="text-xs text-gray-500">{label}</dt>
-            <dd className="text-sm font-semibold text-gray-900">{value}</dd>
-            {detail && <dd className="text-xs text-gray-500">{detail}</dd>}
+          <div key={label}>
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="text-lg font-semibold text-ink">{value}</dd>
+            {detail && <dd className="text-xs text-muted">{detail}</dd>}
           </div>
         ))}
       </dl>
       {coverage.warnings.length > 0 && (
         <ul className="mt-3 space-y-1">
           {coverage.warnings.map((code) => (
-            <li key={code} className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <li key={code} className="note-warn">
               {describeCoverageWarning(code)}
             </li>
           ))}
         </ul>
       )}
-      <div className="mt-3">
+      <div className="mt-4">
         <FlightMap geojson={coverageMap(coverage)} />
-        <p className="mt-1 text-xs text-gray-500">
+        <p className="mt-1 text-xs text-muted">
           Green: covered · amber: not covered · red: sprayed outside the parcel · blue line: parcel
           boundary
         </p>
       </div>
       {outsideFlights.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-xs font-semibold text-gray-700">Flights spraying outside the parcel</h3>
+          <h3 className="text-xs font-semibold text-ink">Flights spraying outside the parcel</h3>
           <ul className="mt-1 space-y-1">
             {outsideFlights.map((f) => (
-              <li key={f.flight_id} className="text-xs text-gray-600">
-                <Link href={`/flights/${f.flight_id}`} className="text-blue-700 hover:text-blue-900">
+              <li key={f.flight_id} className="text-xs text-muted">
+                <Link href={`/flights/${f.flight_id}`} className="link">
                   Flight
                 </Link>{" "}
                 · {formatArea(f.outside_m2)} outside, {formatArea(f.inside_m2)} inside

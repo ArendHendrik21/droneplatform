@@ -7,26 +7,22 @@ export default async function PropertiesPage() {
   const properties = await backendFetch<Property[]>("/api/v1/properties");
 
   return (
-    <div className="space-y-8">
+    <div className="page">
       <section>
-        <h1 className="text-lg font-semibold text-gray-900">Properties</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          A property is a field/parcel owned by your organization, not by one customer - the same
-          property can be reused across jobs for different customers over time (PROJECT_SPEC.md §5).
-        </p>
+        <h1 className="page-title">Properties</h1>
 
         {properties.length === 0 ? (
-          <p className="mt-4 text-sm text-gray-500">No properties yet. Create one below.</p>
+          <p className="mt-4 text-sm text-muted">No properties yet. Create one below.</p>
         ) : (
-          <ul className="mt-4 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+          <ul className="mt-4 list">
             {properties.map((property) => (
               <li key={property.id}>
                 <Link
                   href={`/properties/${property.id}`}
-                  className="flex items-center justify-between px-4 py-3 text-sm hover:bg-gray-50"
+                  className="flex items-center justify-between py-3 text-sm hover:underline hover:underline-offset-4"
                 >
-                  <span className="font-medium text-gray-900">{property.name}</span>
-                  <span className="text-gray-500">
+                  <span className="font-medium text-ink">{property.name}</span>
+                  <span className="text-muted">
                     {property.current_boundary
                       ? `${(property.current_boundary.area_m2 / 10_000).toFixed(2)} ha`
                       : "No boundary yet"}
@@ -39,17 +35,17 @@ export default async function PropertiesPage() {
       </section>
 
       <section className="max-w-sm">
-        <h2 className="text-sm font-semibold text-gray-900">New property</h2>
+        <h2 className="section-title">New property</h2>
         <form action={createProperty} className="mt-2 flex gap-2">
           <input
             name="name"
             required
             placeholder="e.g. Field 12"
-            className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
+            className="flex-1 field"
           />
           <button
             type="submit"
-            className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+            className="btn"
           >
             Create
           </button>

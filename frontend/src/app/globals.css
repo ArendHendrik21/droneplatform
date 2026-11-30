@@ -1,27 +1,112 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Design tokens (back office). One quiet typeface - IBM Plex Sans, self-hosted
+   in src/fonts - for everything; tabular figures wherever numbers line up.
+   Hierarchy comes from type size, weight and white space, not from cards,
+   badges or coloured panels. */
+@theme {
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+
+  --color-ink: #1d2420;
+  --color-muted: #5c6862;
+  --color-faint: #8b968f;
+  --color-rule: #e1e5e2;
+  --color-accent: #2b5d3a;
+  --color-accent-strong: #1e4329;
+  --color-warn: #8a5300;
+  --color-danger: #a1261c;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-/* Light only, for now. The create-next-app dark-mode default switched the
-   text colour to near-white for anyone with a dark OS theme, while the pages
-   keep their light backgrounds - form fields and buttons became unreadable.
-   A real dark theme belongs in the design pass. */
+/* Light only, for now: a dark OS theme must never turn text near-white on
+   these light surfaces again (that made form fields unreadable). */
 :root {
   color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #ffffff;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "kern";
+}
+
+h1,
+h2,
+h3 {
+  hyphens: none;
+}
+
+@layer components {
+  /* One scale: page title, section title, sub title. */
+  .page-title {
+    @apply text-xl font-semibold tracking-tight text-ink;
+  }
+  .section-title {
+    @apply text-base font-semibold text-ink;
+  }
+  .sub-title {
+    @apply text-sm font-semibold text-ink;
+  }
+
+  /* One rhythm: sections, title -> content. */
+  .page {
+    @apply space-y-12;
+  }
+  .section-body {
+    @apply mt-3;
+  }
+
+  .meta {
+    @apply text-sm text-muted;
+  }
+  .fine {
+    @apply text-xs text-muted;
+  }
+  .note-warn {
+    @apply text-xs text-warn;
+  }
+  .note-error {
+    @apply text-sm text-danger;
+  }
+
+  /* Lists: thin rules, no card around them. */
+  .list {
+    @apply divide-y divide-rule border-y border-rule;
+  }
+  .row {
+    @apply flex items-baseline justify-between gap-6 py-3;
+  }
+
+  .link {
+    @apply text-accent underline-offset-4 hover:text-accent-strong hover:underline;
+  }
+  .text-action {
+    @apply text-sm font-medium text-accent underline-offset-4 hover:text-accent-strong hover:underline;
+  }
+
+  /* The one filled button per screen: fixed height, never stretched. */
+  .btn {
+    @apply inline-flex h-9 shrink-0 items-center self-start rounded-md bg-ink px-4 text-sm font-medium text-white hover:bg-black disabled:opacity-50;
+  }
+
+  .field {
+    @apply rounded-md border border-rule bg-white px-3 py-2 text-sm text-ink placeholder:text-faint focus:border-accent focus:outline-none;
+  }
+
+  .numbers {
+    font-variant-numeric: tabular-nums;
+  }
+
+  details > summary {
+    @apply cursor-pointer list-none;
+  }
+  details > summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--color-accent);
 }

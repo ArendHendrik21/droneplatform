@@ -171,22 +171,22 @@ export default function PropertyBoundaryMap({
 
   return (
     <div>
-      <div ref={containerRef} className="h-96 w-full rounded-md border border-gray-200" />
+      <div ref={containerRef} className="h-96 w-full rounded-md border border-rule" />
       <div className="mt-2 flex items-center gap-3">
         <button
           type="button"
           onClick={handleSave}
           disabled={saving || !hasShape}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="btn"
         >
           {saving ? "Saving..." : "Save boundary"}
         </button>
-        <p className="text-xs text-gray-500">
+        <p className="text-xs text-muted">
           Use the polygon tool (top-left) to draw or edit, then Save. The trash tool clears the
           current shape.
         </p>
       </div>
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
     </div>
   );
 }

@@ -47,12 +47,12 @@ export default async function PropertyDetailPage({
   return (
     <div className="space-y-8">
       <div>
-        <Link href="/properties" className="text-sm text-gray-500 hover:text-gray-700">
+        <Link href="/properties" className="text-sm text-muted hover:text-ink">
           &larr; Properties
         </Link>
-        <h1 className="mt-1 text-lg font-semibold text-gray-900">{property.name}</h1>
+        <h1 className="page-title mt-1">{property.name}</h1>
         {property.current_boundary && (
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-muted">
             Current boundary: version {property.current_boundary.version},{" "}
             {(property.current_boundary.area_m2 / 10_000).toFixed(2)} ha (
             {describeSource(property.current_boundary.source_type)})
@@ -61,8 +61,8 @@ export default async function PropertyDetailPage({
       </div>
 
       <section>
-        <h2 className="text-sm font-semibold text-gray-900">Boundary</h2>
-        <p className="mt-1 text-xs text-gray-400">
+        <h2 className="section-title">Boundary</h2>
+        <p className="mt-1 text-xs text-faint">
           Draw or edit the boundary on the map, then Save. Editing never overwrites history - the
           previous boundary remains available below.
         </p>
@@ -72,8 +72,8 @@ export default async function PropertyDetailPage({
       </section>
 
       <section className="max-w-lg">
-        <h2 className="text-sm font-semibold text-gray-900">Take the boundary from the BRP (Netherlands)</h2>
-        <p className="mt-1 text-xs text-gray-400">
+        <h2 className="section-title">Take the boundary from the BRP (Netherlands)</h2>
+        <p className="mt-1 text-xs text-faint">
           Paste a point inside the parcel as latitude, longitude (in Google Maps: right-click the field and
           click the coordinates). The registered crop parcel there (BRP Gewaspercelen, RVO via PDOK) becomes
           the next boundary version.
@@ -82,8 +82,8 @@ export default async function PropertyDetailPage({
       </section>
 
       <section className="max-w-lg">
-        <h2 className="text-sm font-semibold text-gray-900">Import boundary from GeoJSON</h2>
-        <p className="mt-1 text-xs text-gray-400">
+        <h2 className="section-title">Import boundary from GeoJSON</h2>
+        <p className="mt-1 text-xs text-faint">
           Paste a GeoJSON Polygon or MultiPolygon geometry (not a full FeatureCollection).
         </p>
         <form action={boundImport} className="mt-2 space-y-2">
@@ -91,11 +91,11 @@ export default async function PropertyDetailPage({
             name="geojson"
             rows={4}
             placeholder={'{"type":"Polygon","coordinates":[[[...]]]}'}
-            className="w-full rounded-md border border-gray-300 px-3 py-2 font-mono text-xs"
+            className="w-full rounded-md border border-rule px-3 py-2 font-mono text-xs"
           />
           <button
             type="submit"
-            className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700"
+            className="rounded-md border border-rule px-4 py-2 text-sm font-medium text-ink"
           >
             Import
           </button>
@@ -104,24 +104,24 @@ export default async function PropertyDetailPage({
 
       {history.length > 0 && (
         <section>
-          <h2 className="text-sm font-semibold text-gray-900">Boundary history</h2>
-          <ul className="mt-2 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+          <h2 className="section-title">Boundary history</h2>
+          <ul className="mt-2 list">
             {history.map((version) => (
-              <li key={version.id} className="flex items-center justify-between px-4 py-3 text-sm">
+              <li key={version.id} className="row text-sm">
                 <div>
-                  <p className="font-medium text-gray-900">
+                  <p className="font-medium text-ink">
                     Version {version.version} - {describeSource(version.source_type)}
                   </p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-muted">
                     {new Date(version.created_at).toLocaleString()}
                   </p>
                   {version.source_reference && (
-                    <p className="text-xs text-gray-500">{version.source_reference}</p>
+                    <p className="text-xs text-muted">{version.source_reference}</p>
                   )}
                 </div>
                 <div className="text-right">
-                  <p className="text-gray-900">{(version.area_m2 / 10_000).toFixed(2)} ha</p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-ink">{(version.area_m2 / 10_000).toFixed(2)} ha</p>
+                  <p className="text-xs text-muted">
                     {version.superseded_at ? "Superseded" : "Current"}
                   </p>
                 </div>
@@ -132,32 +132,32 @@ export default async function PropertyDetailPage({
       )}
 
       <section className="max-w-md">
-        <h2 className="text-sm font-semibold text-gray-900">Details</h2>
+        <h2 className="section-title">Details</h2>
         <form action={boundUpdate} className="mt-2 space-y-2">
-          <label className="block text-xs text-gray-600">
+          <label className="block text-xs text-muted">
             Name
             <input
               name="name"
               defaultValue={property.name}
               required
-              className="mt-0.5 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="mt-0.5 w-full field"
             />
           </label>
-          <label className="block text-xs text-gray-600">
+          <label className="block text-xs text-muted">
             Parcel reference
             <input
               name="parcel_reference"
               defaultValue={property.parcel_reference ?? ""}
               placeholder="Official parcel (IACS) identifier"
-              className="mt-0.5 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="mt-0.5 w-full field"
             />
-            <span className="mt-0.5 block text-[11px] text-gray-400">
+            <span className="mt-0.5 block text-[11px] text-faint">
               New application records for jobs on this property start with this value.
             </span>
           </label>
           <button
             type="submit"
-            className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white"
+            className="btn"
           >
             Save
           </button>

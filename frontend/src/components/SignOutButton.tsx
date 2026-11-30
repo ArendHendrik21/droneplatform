@@ -14,7 +14,7 @@ export default function SignOutButton() {
   }
 
   return (
-    <button onClick={handleSignOut} className="text-sm text-gray-600 hover:text-gray-900">
+    <button onClick={handleSignOut} className="text-sm text-muted hover:text-ink">
       Sign out
     </button>
   );
