@@ -169,15 +169,24 @@ async def _quote(session: AsyncSession, job: Job) -> Check:
 
 async def _invoice(session: AsyncSession, job: Job) -> Check:
     label = "Invoice"
-    statuses = (await session.execute(select(Invoice.status).where(Invoice.job_id == job.id))).scalars().all()
-    paid = sum(1 for s in statuses if s == InvoiceStatus.PAID)
-    issued = sum(1 for s in statuses if s == InvoiceStatus.ISSUED)
-    if issued:
+    rows = (
+        await session.execute(
+            select(Invoice.status, Invoice.credits_invoice_id, Invoice.total_cents).where(
+                Invoice.job_id == job.id
+            )
+        )
+    ).all()
+    counted = [r for r in rows if r.status in (InvoiceStatus.ISSUED, InvoiceStatus.PAID)]
+    ordinary = [r for r in counted if r.credits_invoice_id is None]
+    if ordinary and sum(r.total_cents for r in counted) <= 0:
+        return Check("invoice", label, CheckState.OPEN, "Fully credited, no invoice remains")
+    unpaid = sum(1 for r in ordinary if r.status == InvoiceStatus.ISSUED)
+    if unpaid:
         # Completion is about the work; an unpaid invoice is shown, not blocked.
-        return Check("invoice", label, CheckState.DONE, f"Issued, {issued} not yet paid")
-    if paid:
+        return Check("invoice", label, CheckState.DONE, f"Issued, {unpaid} not yet paid")
+    if ordinary:
         return Check("invoice", label, CheckState.DONE, "Paid")
-    if InvoiceStatus.DRAFT in statuses:
+    if any(r.status == InvoiceStatus.DRAFT for r in rows):
         return Check("invoice", label, CheckState.OPEN, "Still a draft")
     return Check("invoice", label, CheckState.OPEN, "No invoice")
 

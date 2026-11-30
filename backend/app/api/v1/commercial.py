@@ -4,7 +4,8 @@
 Drafts are edited freely. Sending a quote or issuing an invoice gives it a
 number, freezes sender, addressee, lines and totals (database trigger,
 alembic 0017) and has the worker render the PDF. No DELETE: a draft that is
-not wanted is cancelled; an issued invoice is corrected with a new one.
+not wanted is cancelled; an issued invoice is corrected with a credit
+invoice that refers to it (alembic 0019).
 """
 
 import uuid
@@ -23,6 +24,7 @@ from app.auth.dependencies import require_staff_role
 from app.commercial import service
 from app.commercial.lines import LineUnit, parse_lines, totals
 from app.commercial.models import AreaBasis, DocumentKind, Invoice, InvoiceStatus, Quote, QuoteStatus
+from app.commercial.pdf import euro
 from app.commercial.tasks import document_render_task
 from app.customers.models import Customer
 from app.jobs.models import Job
@@ -99,6 +101,11 @@ class DocumentResponse(BaseModel):
     decided_at: datetime | None = None
     paid_at: datetime | None = None
     created_at: datetime
+    # A credit invoice: the invoice it corrects, and that invoice's number.
+    credits_invoice_id: uuid.UUID | None = None
+    credits_invoice_number: str | None = None
+    # An invoice: how much of it issued credit invoices have corrected.
+    credited_cents: int = 0
 
 
 class AreaLegResponse(BaseModel):
@@ -122,9 +129,20 @@ class CommercialSummary(BaseModel):
 # --- helpers -------------------------------------------------------------------
 
 
-def _response(kind: DocumentKind, document: Quote | Invoice) -> DocumentResponse:
+def _response(
+    kind: DocumentKind,
+    document: Quote | Invoice,
+    *,
+    credited_cents: int = 0,
+    credits_invoice_number: str | None = None,
+) -> DocumentResponse:
     lines = parse_lines(document.lines)
-    area = service.area_m2(lines)
+    area = service.signed_area_m2(document)
+    factor = service.sign(document)
+    vat_by_rate = {
+        rate: {key: factor * value for key, value in parts.items()}
+        for rate, parts in totals(lines).vat_by_rate.items()
+    }
     return DocumentResponse(
         id=document.id,
         job_id=document.job_id,
@@ -141,7 +159,7 @@ def _response(kind: DocumentKind, document: Quote | Invoice) -> DocumentResponse
         subtotal_cents=document.subtotal_cents,
         vat_cents=document.vat_cents,
         total_cents=document.total_cents,
-        vat_by_rate=totals(lines).vat_by_rate,
+        vat_by_rate=vat_by_rate,
         area_m2=float(area) if area is not None else None,
         area_basis=getattr(document, "area_basis", None),
         quote_id=getattr(document, "quote_id", None),
@@ -149,6 +167,9 @@ def _response(kind: DocumentKind, document: Quote | Invoice) -> DocumentResponse
         decided_at=getattr(document, "decided_at", None),
         paid_at=getattr(document, "paid_at", None),
         created_at=document.created_at,
+        credits_invoice_id=getattr(document, "credits_invoice_id", None),
+        credits_invoice_number=credits_invoice_number,
+        credited_cents=credited_cents,
     )
 
 
@@ -178,6 +199,32 @@ async def _invoice_or_404(session: AsyncSession, invoice_id: uuid.UUID) -> Invoi
     if invoice is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invoice not found")
     return invoice
+
+
+_COUNTED = (InvoiceStatus.ISSUED, InvoiceStatus.PAID)
+
+
+async def _credited_cents(session: AsyncSession, invoice: Invoice) -> int:
+    """How much issued credit invoices have corrected of this invoice (positive)."""
+    credits = (
+        (
+            await session.execute(
+                select(Invoice.total_cents).where(
+                    Invoice.credits_invoice_id == invoice.id, Invoice.status.in_(_COUNTED)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return -sum(credits)
+
+
+async def _invoice_response(session: AsyncSession, invoice: Invoice) -> DocumentResponse:
+    if invoice.is_credit:
+        original = await session.get(Invoice, invoice.credits_invoice_id)
+        return _response(DocumentKind.INVOICE, invoice, credits_invoice_number=original.number)
+    return _response(DocumentKind.INVOICE, invoice, credited_cents=await _credited_cents(session, invoice))
 
 
 async def _organization(session: AsyncSession, context: RequestContext) -> Organization:
@@ -281,7 +328,7 @@ async def commercial_summary(
 
     return CommercialSummary(
         quotes=[_response(DocumentKind.QUOTE, q) for q in quotes],
-        invoices=[_response(DocumentKind.INVOICE, i) for i in invoices],
+        invoices=[await _invoice_response(session, i) for i in invoices],
         quoted=leg(comparison.quoted),
         executed=leg(comparison.executed),
         invoiced=leg(comparison.invoiced),
@@ -538,15 +585,16 @@ async def update_invoice(
     _apply_lines(invoice, payload.lines)
     after = service.area_m2(parse_lines(invoice.lines))
     # The operator typed another area (more than rounding of the shown ha).
-    if (before is None) != (after is None) or (
+    typed = (before is None) != (after is None) or (
         before is not None and after is not None and abs(after - before) > Decimal(1)
-    ):
+    )
+    if typed and not invoice.is_credit:
         invoice.area_basis = AreaBasis.MANUAL.value
     invoice.notes = payload.notes
     await session.flush()
     await session.refresh(invoice)
     await _audit(session, context, "invoice.updated", DocumentKind.INVOICE, invoice)
-    return _response(DocumentKind.INVOICE, invoice)
+    return await _invoice_response(session, invoice)
 
 
 @router.post("/invoices/{invoice_id}/issue", response_model=DocumentResponse)
@@ -559,6 +607,17 @@ async def issue_invoice(
     invoice = await _invoice_or_404(session, invoice_id)
     if invoice.status != InvoiceStatus.DRAFT:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a draft invoice can be issued")
+    if invoice.is_credit:
+        original = await session.get(Invoice, invoice.credits_invoice_id, with_for_update=True)
+        remaining = original.total_cents - await _credited_cents(session, original)
+        if -invoice.total_cents > remaining:
+            raise HTTPException(
+                status_code=_UNPROCESSABLE,
+                detail=f"The credit is more than what is left to credit on {original.number} "
+                f"({euro(remaining)})",
+            )
+        if invoice.total_cents == 0:
+            raise HTTPException(status_code=_UNPROCESSABLE, detail="A credit invoice of 0 credits nothing")
     organization = await _freeze(session, context, invoice, kind=DocumentKind.INVOICE)
     invoice.due_date = service.default_due_date(invoice.issue_date, organization)
     invoice.status = InvoiceStatus.ISSUED
@@ -568,7 +627,7 @@ async def issue_invoice(
         session, context, "invoice.issued", DocumentKind.INVOICE, invoice, total_cents=invoice.total_cents
     )
     background_tasks.add_task(_enqueue_render, DocumentKind.INVOICE, invoice.id, context.organization_id)
-    return _response(DocumentKind.INVOICE, invoice)
+    return await _invoice_response(session, invoice)
 
 
 @router.post("/invoices/{invoice_id}/paid", response_model=DocumentResponse)
@@ -585,7 +644,53 @@ async def mark_invoice_paid(
     await session.flush()
     await session.refresh(invoice)
     await _audit(session, context, "invoice.paid", DocumentKind.INVOICE, invoice)
-    return _response(DocumentKind.INVOICE, invoice)
+    return await _invoice_response(session, invoice)
+
+
+@router.post(
+    "/invoices/{invoice_id}/credit", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED
+)
+async def credit_invoice(
+    invoice_id: uuid.UUID,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> DocumentResponse:
+    """A draft credit invoice for an issued invoice, with its lines (a full
+    credit); remove or lower lines for a partial one before issuing."""
+    original = await _invoice_or_404(session, invoice_id)
+    if original.is_credit or original.status not in _COUNTED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Only an issued invoice can be credited"
+        )
+    existing = (
+        await session.execute(
+            select(Invoice.id).where(
+                Invoice.credits_invoice_id == original.id, Invoice.status == InvoiceStatus.DRAFT
+            )
+        )
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="There is already a draft credit for this invoice"
+        )
+    if original.total_cents - await _credited_cents(session, original) <= 0:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This invoice is fully credited")
+    credit = Invoice(
+        organization_id=context.organization_id,
+        job_id=original.job_id,
+        status=InvoiceStatus.DRAFT,
+        credits_invoice_id=original.id,
+        created_by_user_id=context.user_id,
+        notes=f"Creditering van factuur {original.number} van {original.issue_date:%d-%m-%Y}",
+    )
+    _apply_lines(credit, [LinePayload.model_validate(line) for line in original.lines])
+    session.add(credit)
+    await session.flush()
+    await session.refresh(credit)
+    await _audit(
+        session, context, "invoice.credit_created", DocumentKind.INVOICE, credit, credits=original.number
+    )
+    return await _invoice_response(session, credit)
 
 
 @router.post("/invoices/{invoice_id}/cancel", response_model=DocumentResponse)
@@ -604,7 +709,7 @@ async def cancel_invoice(
     await session.flush()
     await session.refresh(invoice)
     await _audit(session, context, "invoice.cancelled", DocumentKind.INVOICE, invoice)
-    return _response(DocumentKind.INVOICE, invoice)
+    return await _invoice_response(session, invoice)
 
 
 @router.get("/invoices/{invoice_id}/pdf")

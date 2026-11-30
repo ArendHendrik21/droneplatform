@@ -580,6 +580,10 @@ export interface CommercialDocument {
   decided_at: string | null;
   paid_at: string | null;
   created_at: string;
+  // A credit invoice: the invoice it corrects. An invoice: how much has been credited.
+  credits_invoice_id: string | null;
+  credits_invoice_number: string | null;
+  credited_cents: number;
 }
 
 export interface AreaLeg {
