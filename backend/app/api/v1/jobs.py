@@ -66,6 +66,7 @@ async def _to_responses(session: AsyncSession, jobs: list[Job]) -> list[JobRespo
             planned_date=job.planned_date,
             notes=job.notes,
             service_requested=job.service_requested,
+            work_type=job.work_type,
             created_at=job.created_at,
         )
         for job in jobs

@@ -17,6 +17,8 @@ export interface Job {
   planned_date: string | null;
   notes: string | null;
   service_requested: string | null;
+  // Decides which compliance rules apply (docs/adr/0013-compliance-checklist.md).
+  work_type?: WorkType | null;
   created_at: string;
 }
 
@@ -47,6 +49,8 @@ export interface Property {
   name: string;
   // Annex A item 4 (EU 2023/564), inherited by new Application records.
   parcel_reference: string | null;
+  // ISO 3166-1/-2 code of where the land is ("IT", "IT-52").
+  location_code?: string | null;
   current_boundary: PropertyBoundarySummary | null;
 }
 
@@ -350,6 +354,8 @@ export interface Organization {
   vat_number?: string | null;
   iban?: string | null;
   payment_term_days?: number;
+  // Country of UAS operator registration (Reg. 2019/947 art. 14).
+  uas_registration_country?: string | null;
 }
 
 // --- customer reports (docs/adr/0007-customer-report.md) ---
@@ -668,4 +674,57 @@ export interface StoredDocument {
   withdrawn_at: string | null;
   withdrawn_reason: string | null;
   is_current: boolean;
+}
+
+// Compliance checklist (docs/adr/0013-compliance-checklist.md).
+export type WorkType = "reconnaissance" | "spreading" | "spraying_ppp" | "spraying_other";
+export type ComplianceItemState = "open" | "verified" | "not_applicable" | "source_changed";
+
+export interface EvidenceDocument {
+  id: string;
+  title: string;
+  kind: DocumentKind;
+  valid_until: string | null;
+  is_current: boolean;
+}
+
+export interface ComplianceStatement {
+  outcome: "verified" | "not_applicable" | "reopened";
+  note: string | null;
+  document: EvidenceDocument | null;
+  created_at: string;
+  verified_by_user_id: string | null;
+  rule_changed_since: boolean;
+}
+
+export interface ComplianceItem {
+  rule_id: string;
+  jurisdiction: string;
+  track: string;
+  title: string;
+  requires: string;
+  source: string;
+  source_url: string;
+  rule_status: "in_force" | "awaiting_implementation";
+  last_checked: string;
+  certainty: string;
+  note: string | null;
+  evidence_kinds: DocumentKind[];
+  state: ComplianceItemState;
+  statement: ComplianceStatement | null;
+  candidate_documents: EvidenceDocument[];
+}
+
+export interface ComplianceChecklist {
+  job_id: string;
+  location_code: string | null;
+  location_label: string | null;
+  work_type: WorkType | null;
+  registration_country: string | null;
+  missing: string[];
+  country_covered: boolean;
+  open_count: number;
+  items: ComplianceItem[];
+  locations: Record<string, string>;
+  work_types: WorkType[];
 }

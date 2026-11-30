@@ -11,7 +11,9 @@ Documents are checked for validity only: an organization permit,
 registration, certificate or insurance that was not valid on the flight
 dates is open. Whether a document is required is not decided here, and the
 platform does not check compliance yet (docs/adr/0012): an absent check is
-never shown as passed (§23).
+never shown as passed (§23). The compliance checklist (docs/adr/0013) is
+done only when every applicable rule is verified or set aside by the
+operator.
 """
 
 import enum
@@ -24,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application_records.models import ApplicationRecord
 from app.commercial import service as commercial
 from app.commercial.models import Invoice, InvoiceStatus, Quote, QuoteStatus
+from app.compliance import service as compliance
 from app.documents.models import VALIDITY_KINDS, Document
 from app.flights.ingestion.models import FlightSourceFile
 from app.flights.normalization.models import Flight, FlightType
@@ -272,11 +275,37 @@ async def _documents(session: AsyncSession, job: Job) -> Check:
     )
 
 
+async def _compliance(session: AsyncSession, job: Job) -> Check:
+    label = "Compliance checklist"
+    checklist = await compliance.build(session, job)
+    if checklist.missing:
+        return Check("compliance", label, CheckState.OPEN, "; ".join(checklist.missing))
+    gaps = []
+    if not checklist.country_covered:
+        country = (checklist.location_code or "").split("-", 1)[0]
+        gaps.append(f"no national rules recorded for {country}, only EU rules checked")
+    open_items = [i for i in checklist.items if i.state == compliance.ItemState.OPEN]
+    changed = [i for i in checklist.items if i.state == compliance.ItemState.SOURCE_CHANGED]
+    if open_items:
+        gaps.append(f"{_n(len(open_items), 'rule')} not verified")
+    if changed:
+        gaps.append(f"{_n(len(changed), 'rule')} changed since verified")
+    if gaps:
+        return Check("compliance", label, CheckState.OPEN, "; ".join(gaps).capitalize())
+    verified = sum(1 for i in checklist.items if i.state == compliance.ItemState.VERIFIED)
+    set_aside = len(checklist.items) - verified
+    text = f"{verified} verified by the operator"
+    if set_aside:
+        text += f", {set_aside} marked not applicable"
+    return Check("compliance", label, CheckState.DONE, text)
+
+
 async def evaluate(session: AsyncSession, job: Job) -> list[Check]:
     return [
         await _flights(session, job),
         await _application_record(session, job),
         await _documents(session, job),
+        await _compliance(session, job),
         await _observations(session, job),
         await _report(session, job),
         await _quote(session, job),
