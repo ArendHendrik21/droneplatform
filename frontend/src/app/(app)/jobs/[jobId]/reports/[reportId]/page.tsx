@@ -14,7 +14,8 @@ import {
   formatPercentNl,
   recordDisplayRows,
 } from "@/lib/reports";
-import type { CustomerReportDetail, ReportSnapshot } from "@/lib/types";
+import type { CustomerReportDetail, ReportDelivery, ReportSnapshot } from "@/lib/types";
+import DeliveriesSection from "./DeliveriesSection";
 
 // Web preview of a frozen customer report: the same snapshot the PDF was
 // rendered from (docs/adr/0007-customer-report.md), so the two cannot differ.
@@ -120,6 +121,7 @@ export default async function ReportPreviewPage({
     );
   }
 
+  const deliveries = await backendFetch<ReportDelivery[]>(`/api/v1/reports/${reportId}/deliveries`);
   const { job, sections } = snapshot;
   const flights = sections.flights;
   const field = sections.field;
@@ -142,7 +144,10 @@ export default async function ReportPreviewPage({
         <span className="font-mono">{report.pdf_sha256}</span>
       </p>
 
-      <article className="mt-4 rounded-md border border-gray-200 bg-white p-8">
+      <DeliveriesSection jobId={jobId} reportId={report.id} deliveries={deliveries} />
+
+      <h2 className="mt-8 text-sm font-semibold text-gray-900">The report</h2>
+      <article className="mt-2 rounded-md border border-gray-200 bg-white p-8">
         <h1 className="text-2xl font-bold text-gray-900">Behandelrapport</h1>
         <p className="mb-4 text-gray-500">Opdracht {job.reference}</p>
         <KeyValues

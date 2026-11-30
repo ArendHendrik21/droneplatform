@@ -43,6 +43,10 @@ class Settings(BaseSettings):
 
     cors_allowed_origins: str = Field(default="http://localhost:3000")
 
+    # Base URL of the web app, used to build the share link of a report
+    # delivery (/r/<token>, docs/adr/0008-report-delivery.md).
+    public_app_url: str = Field(default="http://localhost:3000")
+
     max_upload_size_bytes: int = Field(default=200 * 1024 * 1024)  # 200 MB
 
     # BRP Gewaspercelen (RVO via PDOK, public domain) - property boundary
@@ -67,6 +71,8 @@ class Settings(BaseSettings):
                 raise ValueError("DEBUG must be false when APP_ENV=production")
             if "*" in self.cors_origins_list:
                 raise ValueError("CORS_ALLOWED_ORIGINS must not be '*' when APP_ENV=production")
+            if not self.public_app_url.startswith("https://"):
+                raise ValueError("PUBLIC_APP_URL must use https when APP_ENV=production")
         return self
 
 

@@ -109,9 +109,10 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   external dependency that must be versioned (ARCHITECTURE.md §22).
 - ~~**Report**~~ - done: versioned, frozen customer report with PDF
   (docs/adr/0007-customer-report.md).
-- **ReportDelivery** - recording that a report version was sent, to whom,
-  by which channel, with a signed link and its expiry, as an immutable
-  `ReportDelivery` (PROJECT_SPEC.md §15).
+- ~~**ReportDelivery**~~ - done: recorded deliveries and expiring,
+  revocable share links (docs/adr/0008-report-delivery.md).
+- **E-mail sending by the platform** - a report delivery channel that needs
+  a mail provider, sender domain setup (SPF/DKIM) and bounce handling.
 - **Quantity applied: liquid or product?** - prefill puts the spray liquid
   the drones measured (product plus water) in `quantity_applied_value`, with
   a note. PROJECT_SPEC.md §13a says "quantity actually applied" without
