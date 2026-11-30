@@ -134,4 +134,8 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
 - ~~**Job completion** (PROJECT_SPEC.md §18)~~ - done (docs/adr/0011-job-completion.md).
   Documents and compliance checks join the completion list when those
   domains exist.
+- **Documents** (PROJECT_SPEC.md §16) - uploaded documents done
+  (docs/adr/0012-documents.md). Still open: one list with generated
+  documents (quote/invoice/report PDFs), reminders before expiry, virus
+  scanning of uploads.
 

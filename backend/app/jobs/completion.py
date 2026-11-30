@@ -7,12 +7,16 @@ Each check reads what the dossier actually holds. A check is
 - open: something is missing or inconsistent - a warning, never a blocker;
 - not_applicable: nothing on the job makes the check meaningful.
 
-The platform does not check compliance or documents here: those domains do
-not exist yet, and an absent check is never shown as passed (§23).
+Documents are checked for validity only: an organization permit,
+registration, certificate or insurance that was not valid on the flight
+dates is open. Whether a document is required is not decided here, and the
+platform does not check compliance yet (docs/adr/0012): an absent check is
+never shown as passed (§23).
 """
 
 import enum
 from dataclasses import dataclass
+from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application_records.models import ApplicationRecord
 from app.commercial import service as commercial
 from app.commercial.models import Invoice, InvoiceStatus, Quote, QuoteStatus
+from app.documents.models import VALIDITY_KINDS, Document
 from app.flights.ingestion.models import FlightSourceFile
 from app.flights.normalization.models import Flight, FlightType
 from app.jobs.models import Job
@@ -203,10 +208,75 @@ async def _areas(session: AsyncSession, job: Job) -> Check:
     return Check("area_difference", label, CheckState.DONE, "Within 2%")
 
 
+_KIND_LABEL = {
+    "authorization": "Authorization",
+    "operator_registration": "Operator registration",
+    "certificate": "Certificate",
+    "insurance": "Insurance",
+}
+
+
+async def _documents(session: AsyncSession, job: Job) -> Check:
+    label = "Permits, certificates, insurance"
+    rows = (
+        await session.execute(select(Flight.started_at, Flight.task_metadata).where(Flight.job_id == job.id))
+    ).all()
+    days_set: set[date] = set()
+    unverified = False
+    for started_at, metadata in rows:
+        if started_at is not None:
+            days_set.add(started_at.date())
+            continue
+        # DJI task files carry the date only in the file name (as the report does).
+        stamp = (metadata or {}).get("filename_timestamp")
+        if isinstance(stamp, str) and len(stamp) >= 10:
+            try:
+                days_set.add(date.fromisoformat(stamp[:10]))
+                unverified = True
+            except ValueError:
+                pass
+    days = sorted(days_set)
+    note = " (flight dates from file names, not verified)" if unverified else ""
+    documents = (
+        (
+            await session.execute(
+                select(Document).where(
+                    Document.customer_id.is_(None),
+                    Document.job_id.is_(None),
+                    Document.kind.in_(VALIDITY_KINDS),
+                    Document.superseded_by_id.is_(None),
+                    Document.withdrawn_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not documents:
+        return Check("documents", label, CheckState.NOT_APPLICABLE, "None recorded for the organization")
+    if not days:
+        return Check("documents", label, CheckState.NOT_APPLICABLE, "No flight dates to check them against")
+    problems = []
+    for document in documents:
+        name = f"{_KIND_LABEL.get(document.kind.value, document.kind.value)} '{document.title}'"
+        if document.valid_until is not None and document.valid_until < days[-1]:
+            problems.append(f"{name} valid until {document.valid_until.isoformat()}")
+        elif document.valid_from is not None and document.valid_from > days[0]:
+            problems.append(f"{name} valid from {document.valid_from.isoformat()}")
+    if problems:
+        return Check(
+            "documents", label, CheckState.OPEN, f"Not valid on every flight day: {'; '.join(problems)}{note}"
+        )
+    return Check(
+        "documents", label, CheckState.DONE, f"{_n(len(documents), 'document')} valid on the flight days"
+    )
+
+
 async def evaluate(session: AsyncSession, job: Job) -> list[Check]:
     return [
         await _flights(session, job),
         await _application_record(session, job),
+        await _documents(session, job),
         await _observations(session, job),
         await _report(session, job),
         await _quote(session, job),
