@@ -110,6 +110,12 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
 - **Report and ReportDelivery** - the customer copy is a download today
   (JSON/CSV). Recording its delivery as an immutable `ReportDelivery`
   (PROJECT_SPEC.md §15) needs the Reports domain.
+- **Quantity applied: liquid or product?** - prefill puts the spray liquid
+  the drones measured (product plus water) in `quantity_applied_value`, with
+  a note. PROJECT_SPEC.md §13a says "quantity actually applied" without
+  saying of what. If it should be the product quantity, it is dose × area
+  (or tank-mix share × liquid), entered or calculated - not measured. Ask
+  operators which one they and their customers mean (ADR 0005, correction).
 - **Job completion** - an Application record with `missing_fields` is a
   natural completion warning (PROJECT_SPEC.md §18); wire it in once the
   completion workflow exists.

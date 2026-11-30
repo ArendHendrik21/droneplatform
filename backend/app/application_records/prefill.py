@@ -15,7 +15,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from app.application_records.models import DoseUnit, QuantityUnit
+from app.application_records.models import QuantityUnit
 from app.flights.normalization.models import DerivationType
 from app.organizations.time_zone import DEFAULT_TIME_ZONE
 
@@ -29,13 +29,6 @@ PREFILL_VERSION = 1
 
 _SOURCE_FIELD_MAX = 200
 _NORMALIZED_VALUE_MAX = 200
-
-# Spellings of per-hectare dose units seen in flight sources, mapped to the
-# record's explicit unit. Anything not listed is left for the operator.
-_DOSE_UNIT_ALIASES: dict[str, DoseUnit] = {
-    "l/ha": DoseUnit.LITRES_PER_HECTARE,
-    "kg/ha": DoseUnit.KILOGRAMS_PER_HECTARE,
-}
 
 
 @dataclass(frozen=True)
@@ -320,6 +313,10 @@ def _prefill_quantity(flights: Sequence[FlightFacts], result: PrefillResult) -> 
     if not _all_present(flights, "application_volume_liters"):
         result.notes.append(_missing_note("Quantity applied", flights, "application_volume_liters"))
         return
+    result.notes.append(
+        "Quantity applied: the spray liquid the drone(s) measured (product plus water), not the "
+        "quantity of product"
+    )
     if len(flights) == 1:
         [flight] = flights
         volume = flight.application_volume_liters
@@ -374,36 +371,24 @@ def _prefill_product_and_dose(flights: Sequence[FlightFacts], result: PrefillRes
     elif any(f.application_product for f in flights):
         result.notes.append("Product name: the flights report different products or not all report one")
 
-    dose_value = _agreed_value(flights, "application_dosage_value")
-    dose_unit_raw = _agreed_value(flights, "application_dosage_unit")
-    if dose_value is None or dose_unit_raw is None:
-        if any(f.application_dosage_value is not None for f in flights):
-            result.notes.append("Dose: the flights report different doses or not all report one")
-        return
-    dose_unit = _DOSE_UNIT_ALIASES.get(str(dose_unit_raw).strip().lower())
-    if dose_unit is None:
+    # Annex A item 3 is the amount of *product* per hectare. A drone only
+    # measures liquid: its "dosage"/application rate (XAG "dosage" in
+    # ml/m², DJI application rate) is spray liquid - product plus water -
+    # per area. 44.7 L/ha of liquid can carry 1.5 L/ha of product. The
+    # product dose comes from the tank mix and is never prefilled from
+    # flight data; the note tells the operator why the field is empty.
+    rates = {
+        (str(f.application_dosage_value), str(f.application_dosage_unit))
+        for f in flights
+        if f.application_dosage_value is not None
+    }
+    if rates:
+        shown = ", ".join(f"{value} {unit}" for value, unit in sorted(rates))
         result.notes.append(
-            f"Dose: the flights report a dose in '{dose_unit_raw}', not per hectare in L or kg; "
-            "enter the dose per hectare"
+            f"Dose: the flights report a spray rate of {shown} - spray liquid (product plus water), "
+            "not the product dose per hectare the record asks for. Enter the product dose from the "
+            "tank mix"
         )
-        return
-    first = flights[0]
-    result.values["dose_value"] = _copied(
-        first,
-        "application_dosage_value",
-        dose_value,
-        normalized_value=str(dose_value),
-        normalized_unit=dose_unit.value,
-        source_unit=str(dose_unit_raw),
-    )
-    result.values["dose_unit"] = _copied(
-        first,
-        "application_dosage_value",
-        dose_unit,
-        normalized_value=dose_unit.value,
-        normalized_unit=None,
-        source_value=str(dose_unit_raw),
-    )
 
 
 def _aircraft_label(flight: FlightFacts) -> str | None:

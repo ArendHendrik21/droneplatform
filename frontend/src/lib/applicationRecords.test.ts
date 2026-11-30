@@ -190,6 +190,11 @@ describe("describeOrigin", () => {
     expect(describeOrigin(r, "area_treated_m2")).toBe("From flights, within the parcel (calculated)");
   });
 
+  it("marks a quantity from flights as spray liquid", () => {
+    const r = record({ provenance: { quantity_applied_value: prov("source", "dji_kml") } });
+    expect(describeOrigin(r, "quantity_applied_value")).toBe("From flight - spray liquid");
+  });
+
   it("names a parcel reference inherited from the property", () => {
     const r = record({ provenance: { parcel_reference: prov("user_entered", "property") } });
     expect(describeOrigin(r, "parcel_reference")).toBe("From the property");

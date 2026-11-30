@@ -211,6 +211,11 @@ export function recordPayloadFromForm(formData: FormData, { onlyChanged }: { onl
 export function describeOrigin(record: ApplicationRecord, field: string): string | null {
   const row = record.provenance[field];
   if (!row) return null;
+  // A drone measures liquid only: a quantity taken from flights is spray
+  // liquid (product plus water), not product (ADR 0005, correction).
+  if (field.startsWith("quantity_applied") && row.derivation_type !== "user_entered") {
+    return row.source_format === "flights" ? "From flights - spray liquid" : "From flight - spray liquid";
+  }
   if (row.source_format === "property") return "From the property";
   if (row.derivation_type === "user_entered") return "Entered";
   if (row.source_format === "parcel_coverage") return "From flights, within the parcel (calculated)";
