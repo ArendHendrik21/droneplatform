@@ -51,6 +51,9 @@ export interface PropertyBoundary {
   version: number;
   source_type: PropertyBoundarySource;
   source_flight_id: string | null;
+  // External register and edition for an imported boundary, e.g.
+  // "BRP Gewaspercelen 2025 (definitief), Tarwe, winter- (233), id ...".
+  source_reference: string | null;
   area_m2: number;
   calculation_method: string;
   calculation_version: number;

@@ -90,6 +90,10 @@ class PropertyBoundary(UUIDPrimaryKeyMixin, OrganizationOwnedMixin, Base):
     calculation_version: Mapped[int] = mapped_column(Integer, nullable=False)
     calculation_crs: Mapped[str] = mapped_column(String(20), nullable=False)
 
+    # Where an imported boundary came from, when that is an external
+    # register: register, edition and the register's own id (alembic 0013).
+    source_reference: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

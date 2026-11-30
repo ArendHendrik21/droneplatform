@@ -54,6 +54,7 @@ class PropertyBoundaryResponse(BaseModel):
     version: int
     source_type: PropertyBoundarySource
     source_flight_id: uuid.UUID | None
+    source_reference: str | None = None
     area_m2: float
     calculation_method: str
     calculation_version: int
@@ -61,6 +62,13 @@ class PropertyBoundaryResponse(BaseModel):
     created_by_user_id: uuid.UUID | None
     created_at: datetime
     superseded_at: datetime | None
+
+
+class BrpBoundaryRequest(BaseModel):
+    """A point inside the parcel, WGS84 (e.g. copied from a map app)."""
+
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
 
 
 class DrawBoundaryRequest(BaseModel):

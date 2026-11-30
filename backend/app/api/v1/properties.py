@@ -10,9 +10,11 @@ from app.audit.service import record_audit_event
 from app.auth.context import RequestContext
 from app.auth.dependencies import require_staff_role
 from app.flights.normalization.models import Flight
+from app.properties import brp
 from app.properties import service as boundary_service
 from app.properties.models import Property, PropertyBoundary, PropertyBoundarySource
 from app.properties.schemas import (
+    BrpBoundaryRequest,
     DeriveBoundaryFromFlightRequest,
     DrawBoundaryRequest,
     ImportBoundaryRequest,
@@ -205,6 +207,56 @@ async def import_property_boundary(
         geometry_wgs84=geometry,
         source_type=PropertyBoundarySource.IMPORTED,
         created_by_user_id=context.user_id,
+    )
+    await _record_boundary_created(session, context, boundary)
+    return boundary
+
+
+@router.post(
+    "/{property_id}/boundary/from-brp",
+    response_model=PropertyBoundaryResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def import_property_boundary_from_brp(
+    property_id: uuid.UUID,
+    payload: BrpBoundaryRequest,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> PropertyBoundary:
+    """Take the boundary from BRP Gewaspercelen: the registered parcel that
+    contains the given point (app/properties/brp.py). Imported as a new
+    boundary version with the register edition and id in
+    `source_reference`, like any other import (ADR 0004 §3: new version,
+    never mutate). Netherlands only."""
+    await _get_property_or_404(session, property_id)
+    if not brp.within_netherlands(payload.longitude, payload.latitude):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="BRP Gewaspercelen covers the Netherlands only (check that latitude and longitude "
+            "are not swapped)",
+        )
+    try:
+        parcel = await brp.find_brp_parcel(payload.longitude, payload.latitude)
+    except brp.BrpUnavailableError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    if parcel is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No registered BRP parcel at this point (it may be a road, ditch or yard)",
+        )
+    try:
+        geometry = boundary_service.parse_boundary_geometry(mapping(parcel.geometry))
+    except InvalidBoundaryGeometryError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+
+    boundary = await boundary_service.create_boundary_version(
+        session,
+        organization_id=context.organization_id,
+        property_id=property_id,
+        geometry_wgs84=geometry,
+        source_type=PropertyBoundarySource.IMPORTED,
+        created_by_user_id=context.user_id,
+        source_reference=parcel.source_reference(),
     )
     await _record_boundary_created(session, context, boundary)
     return boundary

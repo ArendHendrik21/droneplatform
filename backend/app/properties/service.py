@@ -56,6 +56,7 @@ async def create_boundary_version(
     source_type: PropertyBoundarySource,
     created_by_user_id: uuid.UUID | None,
     source_flight_id: uuid.UUID | None = None,
+    source_reference: str | None = None,
 ) -> PropertyBoundary:
     """Supersede the current boundary version (if any) and insert the next one.
 
@@ -86,6 +87,7 @@ async def create_boundary_version(
         geometry=f"SRID=4326;{geometry_wgs84.wkt}",
         source_type=source_type,
         source_flight_id=source_flight_id,
+        source_reference=source_reference,
         area_m2=projected.area,
         calculation_method=CALCULATION_METHOD,
         calculation_version=CALCULATION_VERSION,

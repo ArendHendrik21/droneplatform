@@ -5,6 +5,7 @@ import { backendFetch, BackendError } from "@/lib/backend";
 import type { Property, PropertyBoundary } from "@/lib/types";
 import { drawBoundary, importBoundaryGeoJson, updateProperty } from "./actions";
 import PropertyBoundaryMap from "./PropertyBoundaryMap";
+import BrpImportForm from "./BrpImportForm";
 
 function describeSource(source: PropertyBoundary["source_type"]): string {
   switch (source) {
@@ -71,6 +72,16 @@ export default async function PropertyDetailPage({
       </section>
 
       <section className="max-w-lg">
+        <h2 className="text-sm font-semibold text-gray-900">Take the boundary from the BRP (Netherlands)</h2>
+        <p className="mt-1 text-xs text-gray-400">
+          Paste a point inside the parcel as latitude, longitude (in Google Maps: right-click the field and
+          click the coordinates). The registered crop parcel there (BRP Gewaspercelen, RVO via PDOK) becomes
+          the next boundary version.
+        </p>
+        <BrpImportForm propertyId={propertyId} />
+      </section>
+
+      <section className="max-w-lg">
         <h2 className="text-sm font-semibold text-gray-900">Import boundary from GeoJSON</h2>
         <p className="mt-1 text-xs text-gray-400">
           Paste a GeoJSON Polygon or MultiPolygon geometry (not a full FeatureCollection).
@@ -104,6 +115,9 @@ export default async function PropertyDetailPage({
                   <p className="text-xs text-gray-500">
                     {new Date(version.created_at).toLocaleString()}
                   </p>
+                  {version.source_reference && (
+                    <p className="text-xs text-gray-500">{version.source_reference}</p>
+                  )}
                 </div>
                 <div className="text-right">
                   <p className="text-gray-900">{(version.area_m2 / 10_000).toFixed(2)} ha</p>

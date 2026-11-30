@@ -173,3 +173,19 @@ exists and is immutable.
 - A future coverage/compliance feature that wants to compare a Flight against
   the Property boundary that was current *at flight time* can do so, because
   every historical version remains queryable and immutable.
+
+## Addendum (2026-11-22): boundary from BRP Gewaspercelen
+
+`POST /properties/{id}/boundary/from-brp` takes the boundary from the Dutch
+crop-parcel register (BRP Gewaspercelen, RVO via PDOK, public domain): the
+smallest registered parcel containing a given point, landscape elements
+skipped (`app/properties/brp.py`). It is an ordinary `imported` version;
+migration 0013 adds `property_boundaries.source_reference`, which records
+the register, edition, crop and the register's own feature id, so the
+version stays traceable after next year's register replaces it
+(ARCHITECTURE.md §22). No new `source_type`: the distinction that matters
+for versioning is drawn/imported/derived, and the reference says from
+where. BRP carries no official parcel identifier, so
+`Property.parcel_reference` is not filled from it. The live PDOK call is
+not exercised by the test suite (canned responses in the verified shape);
+check it once against the real service.
