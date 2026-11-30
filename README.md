@@ -71,6 +71,20 @@ uv run python scripts/seed_dev_org.py --user-id <your-supabase-user-uuid> --emai
 Find `<your-supabase-user-uuid>` by logging into the frontend once (it's the Supabase
 Auth user id / JWT `sub` claim) or from the Supabase dashboard's Auth > Users table.
 
+### 4b. Optional: fill it with a demo dossier
+
+For showing the platform to an operator or partner: three demo customers,
+properties and jobs built from real DJI Agras and XAG exports (plus one
+synthetic file), run through the real pipeline, each with a prefilled
+Application record. Needs the infrastructure from step 1 running. Safe to
+run twice - existing demo jobs are skipped.
+
+```bash
+uv run python scripts/seed_demo_data.py --org-slug demo --user-id <your-supabase-user-uuid>
+# all 19 DJI demo flights instead of the 3 in fixtures/:
+uv run python scripts/seed_demo_data.py --org-slug demo --user-id <uuid> --dji-source "path/to/Demo DJI Flight Logs.zip"
+```
+
 ### 5. Run the API and worker
 
 ```bash
