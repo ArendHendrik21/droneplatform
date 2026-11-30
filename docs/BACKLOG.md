@@ -136,4 +136,10 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
 - **Job completion** (PROJECT_SPEC.md §18) - the quoted/executed/invoiced
   comparison now exists and is the main input; the completion state itself
   is still to build.
+- **Eerste upload als eerste minuut** - na de eerste vluchtlogs één scherm
+  dat het verloop laat zien met echte getallen: vluchten gelezen, percelen
+  gevonden, wat ontbreekt (bijv. "1 perceel zonder registratie"), en wat de
+  operator nu kan doen. Zonder decoratie; aanleiding: onboarding-voorbeeld
+  (Settle) waarin de voortgang zelf de uitleg is. Na opdracht afronden
+  (PROJECT_SPEC.md §18).
 
