@@ -24,7 +24,7 @@ export default async function CustomerDetailPage({
   const boundUpdate = updateCustomer.bind(null, customerId);
 
   return (
-    <div className="space-y-8">
+    <div className="page">
       <div>
         <Link href="/customers" className="text-sm text-muted hover:text-ink">
           &larr; Customers
@@ -32,7 +32,7 @@ export default async function CustomerDetailPage({
         <h1 className="page-title mt-1">{customer.name}</h1>
       </div>
 
-      <section className="max-w-sm">
+      <section className="max-w-md">
         <h2 className="section-title">Details</h2>
         <form action={boundUpdate} className="mt-2 space-y-2">
           <label className="block text-xs text-muted">
@@ -61,10 +61,22 @@ export default async function CustomerDetailPage({
               className="mt-1 w-full field"
             />
           </label>
-          <button
-            type="submit"
-            className="btn"
-          >
+          <p className="sub-title pt-4">Billing address (for quotes and invoices)</p>
+          {(
+            [
+              ["billing_address_line", "Address", customer.billing_address_line],
+              ["billing_postal_code", "Postal code", customer.billing_postal_code],
+              ["billing_city", "City", customer.billing_city],
+              ["billing_country_code", "Country (2 letters)", customer.billing_country_code],
+              ["vat_number", "VAT number (business customers)", customer.vat_number],
+            ] as const
+          ).map(([name, label, value]) => (
+            <label key={name} className="block text-xs text-muted">
+              {label}
+              <input name={name} defaultValue={value ?? ""} className="mt-1 w-full field" />
+            </label>
+          ))}
+          <button type="submit" className="btn">
             Save
           </button>
         </form>

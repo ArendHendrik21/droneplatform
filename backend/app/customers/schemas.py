@@ -1,12 +1,17 @@
 import uuid
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CustomerCreateRequest(BaseModel):
     name: str
     contact_email: str | None = None
     contact_phone: str | None = None
+    billing_address_line: str | None = Field(default=None, max_length=300)
+    billing_postal_code: str | None = Field(default=None, max_length=20)
+    billing_city: str | None = Field(default=None, max_length=100)
+    billing_country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    vat_number: str | None = Field(default=None, max_length=20)
 
 
 class CustomerUpdateRequest(BaseModel):
@@ -18,6 +23,11 @@ class CustomerUpdateRequest(BaseModel):
     name: str | None = None
     contact_email: str | None = None
     contact_phone: str | None = None
+    billing_address_line: str | None = Field(default=None, max_length=300)
+    billing_postal_code: str | None = Field(default=None, max_length=20)
+    billing_city: str | None = Field(default=None, max_length=100)
+    billing_country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    vat_number: str | None = Field(default=None, max_length=20)
 
 
 class CustomerResponse(BaseModel):
@@ -27,3 +37,8 @@ class CustomerResponse(BaseModel):
     name: str
     contact_email: str | None
     contact_phone: str | None
+    billing_address_line: str | None = None
+    billing_postal_code: str | None = None
+    billing_city: str | None = None
+    billing_country_code: str | None = None
+    vat_number: str | None = None

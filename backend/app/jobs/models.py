@@ -1,8 +1,8 @@
 import enum
 import uuid
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -49,3 +49,8 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
     planned_date: Mapped[date | None] = mapped_column(nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     service_requested: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+    # A job without a quote is an explicit, recorded choice (PROJECT_SPEC.md
+    # §8, §23; alembic 0017).
+    quote_skipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    quote_skip_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

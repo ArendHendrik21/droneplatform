@@ -33,12 +33,7 @@ async def create_customer(
     context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> Customer:
-    customer = Customer(
-        organization_id=context.organization_id,
-        name=payload.name,
-        contact_email=payload.contact_email,
-        contact_phone=payload.contact_phone,
-    )
+    customer = Customer(organization_id=context.organization_id, **payload.model_dump())
     session.add(customer)
     await session.flush()
     await record_audit_event(

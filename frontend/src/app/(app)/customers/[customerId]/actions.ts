@@ -10,11 +10,17 @@ export async function updateCustomer(customerId: string, formData: FormData) {
   }
   const contact_email = String(formData.get("contact_email") ?? "").trim() || null;
   const contact_phone = String(formData.get("contact_phone") ?? "").trim() || null;
+  // The addressee on quotes and invoices.
+  const billing = Object.fromEntries(
+    ["billing_address_line", "billing_postal_code", "billing_city", "billing_country_code", "vat_number"].map(
+      (field) => [field, String(formData.get(field) ?? "").trim() || null]
+    )
+  );
 
   await backendFetch(`/api/v1/customers/${customerId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, contact_email, contact_phone }),
+    body: JSON.stringify({ name, contact_email, contact_phone, ...billing }),
   });
 
   revalidatePath(`/customers/${customerId}`);

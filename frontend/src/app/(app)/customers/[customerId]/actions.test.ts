@@ -27,7 +27,16 @@ describe("updateCustomer", () => {
       "/api/v1/customers/cust-1",
       expect.objectContaining({
         method: "PATCH",
-        body: JSON.stringify({ name: "New Name", contact_email: null, contact_phone: null }),
+        body: JSON.stringify({
+          name: "New Name",
+          contact_email: null,
+          contact_phone: null,
+          billing_address_line: null,
+          billing_postal_code: null,
+          billing_city: null,
+          billing_country_code: null,
+          vat_number: null,
+        }),
       })
     );
   });
