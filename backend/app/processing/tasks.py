@@ -20,6 +20,7 @@ from sqlalchemy import select
 from app.audit.service import record_audit_event
 from app.flights.ingestion.models import FlightSourceFile, SourceFormat
 from app.flights.normalization import linking
+from app.flights.normalization.flight_type import operator_flight_type
 from app.flights.normalization.matching import FlightTimeWindow, match_enrichment_row
 from app.flights.normalization.models import (
     Flight,
@@ -179,13 +180,21 @@ async def _run_primary_parse(
         source_file.source_format = detected_source_format
         await processing_service.mark_stage(session, run_id, FlightProcessingStage.NORMALIZING)
         await processing_service.mark_stage(session, run_id, FlightProcessingStage.ANALYZING)
+        # On reprocess, the operator's flight type choice (if any) wins over
+        # the parser default (app.flights.normalization.flight_type).
+        known_flight_id = await linking.get_flight_id_for_primary_source_file(
+            session, source_file_id=source_file_id
+        )
+        operator_type = (
+            await operator_flight_type(session, known_flight_id) if known_flight_id else None
+        )
 
     coverage = analyze_coverage(
         route_geometry_wgs84=parsed.route_geometry,
         field_boundary_geometry_wgs84=parsed.field_boundary_geometry,
         swath_width_m=parsed.swath_width_m,
     )
-    flight_type = determine_flight_type(parsed)
+    flight_type = operator_type or determine_flight_type(parsed)
     normalized = normalize_flight(
         parsed, coverage, source_file_id=source_file_id, flight_type=flight_type
     )

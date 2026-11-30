@@ -8,6 +8,7 @@ import { describeFlightType, describeMatchStatus, describeSourceRole } from "@/l
 import FlightMap from "@/components/FlightMap";
 import DataValue from "@/components/DataValue";
 import ReprocessControl from "./ReprocessControl";
+import FlightTypeControl from "./FlightTypeControl";
 import UsePropertyBoundaryButton from "./UsePropertyBoundaryButton";
 
 export default async function FlightDetailPage({
@@ -87,6 +88,9 @@ export default async function FlightDetailPage({
             initialRunId={primarySourceStatus?.latest_processing_run_id ?? null}
             initialStatus={primarySourceStatus?.latest_processing_run_status ?? null}
           />
+        </div>
+        <div className="mt-2">
+          <FlightTypeControl flightId={flight.id} flightType={flight.flight_type} />
         </div>
         <a
           href={`/api/flights/${flight.id}/export`}
