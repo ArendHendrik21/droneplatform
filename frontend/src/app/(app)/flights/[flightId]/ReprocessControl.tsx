@@ -34,7 +34,7 @@ export default function ReprocessControl({
         <button
           type="submit"
           disabled={pending || isActive}
-          className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-md border border-rule bg-white px-3 py-1.5 text-sm font-medium text-ink hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isActive ? "Reprocessing..." : pending ? "Starting..." : "Reprocess flight"}
         </button>
@@ -42,19 +42,15 @@ export default function ReprocessControl({
 
       {run && (
         <span
-          className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-            run.status === "succeeded"
-              ? "bg-green-50 text-green-700"
-              : run.status === "failed"
-                ? "bg-red-50 text-red-700"
-                : "bg-blue-50 text-blue-700"
+          className={`text-xs ${
+            run.status === "succeeded" ? "text-muted" : run.status === "failed" ? "text-danger" : "text-warn"
           }`}
         >
           {run.status}
         </span>
       )}
 
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-danger">{state.error}</p>}
     </div>
   );
 }

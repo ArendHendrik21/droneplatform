@@ -23,7 +23,7 @@ export default function FlightTypeControl({
 
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2 text-sm">
-      <label className="text-gray-600" htmlFor={`flight-type-${flightId}`}>
+      <label className="text-muted" htmlFor={`flight-type-${flightId}`}>
         Flight type
       </label>
       <select
@@ -31,7 +31,7 @@ export default function FlightTypeControl({
         name="flight_type"
         defaultValue={flightType}
         disabled={pending || isActive}
-        className="rounded-md border border-gray-300 px-2 py-1 text-sm"
+        className="rounded-md border border-rule px-2 py-1 text-sm"
       >
         <option value="application">Application (sprayed or spread)</option>
         <option value="reconnaissance">Reconnaissance (no application)</option>
@@ -39,12 +39,12 @@ export default function FlightTypeControl({
       <button
         type="submit"
         disabled={pending || isActive}
-        className="rounded-md border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-md border border-rule bg-white px-3 py-1 text-sm font-medium text-ink hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isActive ? "Applying..." : pending ? "Saving..." : "Change"}
       </button>
-      {run && isActive && <span className="text-xs text-gray-500">Reprocessing the flight log ({run.status})</span>}
-      {state.error && <p className="w-full text-sm text-red-600">{state.error}</p>}
+      {run && isActive && <span className="text-xs text-muted">Reprocessing the flight log ({run.status})</span>}
+      {state.error && <p className="w-full text-sm text-danger">{state.error}</p>}
     </form>
   );
 }

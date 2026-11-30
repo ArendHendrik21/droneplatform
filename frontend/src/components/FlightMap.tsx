@@ -41,7 +41,13 @@ export default function FlightMap({ geojson }: { geojson: FeatureCollection }) {
       }
     });
 
+    // The container can change width after the map is created (fonts
+    // loading, a <details> opening, a window resize): keep the canvas in step.
+    const observer = new ResizeObserver(() => map.resize());
+    observer.observe(containerRef.current);
+
     return () => {
+      observer.disconnect();
       map.remove();
       mapRef.current = null;
     };
@@ -49,11 +55,11 @@ export default function FlightMap({ geojson }: { geojson: FeatureCollection }) {
 
   if (geojson.features.length === 0) {
     return (
-      <div className="flex h-96 items-center justify-center rounded-md border border-gray-200 bg-gray-50 text-sm text-gray-500">
+      <div className="flex h-96 items-center justify-center border border-rule bg-stone-50 text-sm text-muted">
         No map data available for this flight yet.
       </div>
     );
   }
 
-  return <div ref={containerRef} className="h-96 w-full rounded-md border border-gray-200" />;
+  return <div ref={containerRef} className="h-[28rem] w-full border border-rule" />;
 }

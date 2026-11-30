@@ -11,7 +11,7 @@ import {
 
 const INITIAL_STATE: RecordFormState = { error: null, notes: [], saved: false };
 
-const INPUT = "w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm";
+const INPUT = "w-full rounded-md border border-rule px-2 py-1.5 text-sm";
 
 function Field({
   name,
@@ -31,7 +31,7 @@ function Field({
   placeholder?: string;
 }) {
   return (
-    <label className="block text-xs text-gray-600">
+    <label className="block text-xs text-muted">
       {label}
       <input
         name={`f_${name}`}
@@ -42,7 +42,7 @@ function Field({
         className={`mt-0.5 ${INPUT}`}
       />
       <input type="hidden" name={`orig_${name}`} value={initial} />
-      {hint && <span className="mt-0.5 block text-[11px] text-gray-400">{hint}</span>}
+      {hint && <span className="mt-0.5 block text-[11px] text-faint">{hint}</span>}
     </label>
   );
 }
@@ -59,7 +59,7 @@ function UnitSelect({
   options: string[];
 }) {
   return (
-    <label className="block text-xs text-gray-600">
+    <label className="block text-xs text-muted">
       {label}
       <select name={`f_${name}`} defaultValue={initial} className={`mt-0.5 ${INPUT}`}>
         <option value="">-</option>
@@ -100,7 +100,7 @@ export default function ApplicationRecordForm({
     <form action={formAction} className="space-y-3">
       <input type="hidden" name="time_zone" value={timeZone} />
       {!record && hasApplicationFlights && (
-        <label className="flex items-center gap-2 text-sm text-gray-700">
+        <label className="flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" name="prefill_from_flights" defaultChecked />
           Fill in what the flights in this job can supply (date, start time, area, quantity, equipment)
         </label>
@@ -174,15 +174,15 @@ export default function ApplicationRecordForm({
         <button
           type="submit"
           disabled={isPending}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="btn"
         >
           {isPending ? "Saving..." : record ? "Save changes" : "Add record"}
         </button>
         {state.saved && <span className="text-sm text-green-700">Saved</span>}
-        {state.error && <span className="text-sm text-red-600">{state.error}</span>}
+        {state.error && <span className="text-sm text-danger">{state.error}</span>}
       </div>
       {state.notes.length > 0 && (
-        <ul className="list-disc pl-5 text-xs text-amber-700">
+        <ul className="list-disc pl-5 text-xs text-warn">
           {state.notes.map((note) => (
             <li key={note}>{note}</li>
           ))}

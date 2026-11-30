@@ -14,7 +14,7 @@ export default function TimeZoneForm({ current }: { current: string }) {
       <select
         name="time_zone"
         defaultValue={current}
-        className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+        className="field"
         aria-label="Time zone"
       >
         {options.map((zone) => (
@@ -26,11 +26,11 @@ export default function TimeZoneForm({ current }: { current: string }) {
       <button
         type="submit"
         disabled={isPending}
-        className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        className="btn"
       >
         {isPending ? "Saving…" : "Save"}
       </button>
-      {state.error && <p className="w-full text-sm text-red-700">{state.error}</p>}
+      {state.error && <p className="w-full text-sm text-danger">{state.error}</p>}
       {state.saved && <p className="w-full text-sm text-green-700">Saved</p>}
     </form>
   );

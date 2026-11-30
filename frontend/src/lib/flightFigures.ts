@@ -32,6 +32,16 @@ export function describeFlightTime(flight: JobFlightSummary): string {
   return "Date unknown";
 }
 
+// For lists of flights: the time without the repeated caveat; the caller
+// shows the caveat once ("* from file name, time zone unconfirmed").
+export function flightTimeLabel(flight: JobFlightSummary): { text: string; fromFileName: boolean } {
+  if (flight.started_at) return { text: new Date(flight.started_at).toLocaleString(), fromFileName: false };
+  if (flight.filename_timestamp) {
+    return { text: `${flight.filename_timestamp.slice(0, 16).replace("T", " ")} *`, fromFileName: true };
+  }
+  return { text: "Date unknown", fromFileName: false };
+}
+
 export interface JobFlightTotals {
   flightCount: number;
   durationSeconds: number | null;

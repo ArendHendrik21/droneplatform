@@ -39,13 +39,13 @@ export default function ProcessingStatusBadge({
 
   const color =
     run.status === "succeeded"
-      ? "text-green-700 bg-green-50"
+      ? "text-muted"
       : run.status === "failed"
-        ? "text-red-700 bg-red-50"
-        : "text-blue-700 bg-blue-50";
+        ? "text-danger"
+        : "text-warn";
 
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${color}`}>
+    <span className={`text-xs ${color}`}>
       {run.stage ?? run.status}
     </span>
   );

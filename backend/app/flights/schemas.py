@@ -88,6 +88,9 @@ class FlightDetailResponse(BaseModel):
     pilot_name: str | None
 
     started_at: datetime | None
+    # DJI task files carry the time only in the file name, in a zone the
+    # file does not state - shown marked as such, never used as started_at.
+    filename_timestamp: str | None = None
     ended_at: datetime | None
     duration_seconds: float | None
 

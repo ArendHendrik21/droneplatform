@@ -43,20 +43,20 @@ export default async function ResolveSourceRowsPage({
   return (
     <div className="space-y-8">
       <div>
-        <Link href={`/jobs/${jobId}`} className="text-sm text-gray-500 hover:text-gray-700">
+        <Link href={`/jobs/${jobId}`} className="text-sm text-muted hover:text-ink">
           &larr; Job
         </Link>
-        <h1 className="mt-1 text-lg font-semibold text-gray-900">Review uploaded flight details</h1>
-        <p className="mt-1 text-sm text-gray-500">
+        <h1 className="page-title mt-1">Review uploaded flight details</h1>
+        <p className="mt-1 text-sm text-muted">
           This file adds detail (like pilot or task information) to existing flights. Some rows could
           not be matched automatically and need your input.
         </p>
       </div>
 
       <section>
-        <h2 className="text-sm font-semibold text-gray-900">Needs your input ({needsReview.length})</h2>
+        <h2 className="section-title">Needs your input ({needsReview.length})</h2>
         {needsReview.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-500">Nothing needs review - every row matched automatically.</p>
+          <p className="mt-2 text-sm text-muted">Nothing needs review - every row matched automatically.</p>
         ) : (
           <ul className="mt-3 space-y-4">
             {needsReview.map((row) => {
@@ -102,19 +102,19 @@ export default async function ResolveSourceRowsPage({
 
       {resolved.length > 0 && (
         <section>
-          <h2 className="text-sm font-semibold text-gray-900">Already matched ({resolved.length})</h2>
-          <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+          <h2 className="section-title">Already matched ({resolved.length})</h2>
+          <ul className="mt-3 list">
             {resolved.map((row) => {
               const flight = row.flight_id ? flightById.get(row.flight_id) : undefined;
               return (
-                <li key={row.id} className="flex items-center justify-between px-4 py-3 text-sm">
-                  <span className="text-gray-700">Row {row.source_row_index + 1}</span>
+                <li key={row.id} className="row text-sm">
+                  <span className="text-ink">Row {row.source_row_index + 1}</span>
                   {flight ? (
-                    <Link href={`/flights/${flight.id}`} className="text-blue-700 hover:text-blue-900">
+                    <Link href={`/flights/${flight.id}`} className="link">
                       {describeFlight(flight)} &rarr;
                     </Link>
                   ) : (
-                    <span className="text-gray-500">Matched</span>
+                    <span className="text-muted">Matched</span>
                   )}
                 </li>
               );

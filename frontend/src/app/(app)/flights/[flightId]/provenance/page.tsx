@@ -15,33 +15,33 @@ export default async function FlightProvenancePage({
 
   return (
     <div className="space-y-4">
-      <Link href={`/flights/${flightId}`} className="text-sm text-gray-500 hover:text-gray-700">
+      <Link href={`/flights/${flightId}`} className="text-sm text-muted hover:text-ink">
         &larr; Flight
       </Link>
-      <h1 className="text-lg font-semibold text-gray-900">Provenance</h1>
+      <h1 className="page-title">Provenance</h1>
 
-      <div className="overflow-x-auto rounded-md border border-gray-200 bg-white">
-        <table className="min-w-full divide-y divide-gray-200 text-sm">
+      <div className="overflow-x-auto rounded-md border border-rule bg-white">
+        <table className="min-w-full divide-y divide-rule text-sm">
           <thead>
-            <tr className="text-left text-xs font-medium uppercase text-gray-500">
+            <tr className="text-left text-xs font-medium uppercase text-muted">
               <th className="px-4 py-2">Field</th>
               <th className="px-4 py-2">Type</th>
               <th className="px-4 py-2">Value</th>
               <th className="px-4 py-2">Method / source field</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-rule">
             {entries.map((e, i) => (
               <tr key={i}>
-                <td className="px-4 py-2 font-medium text-gray-900">{e.field_name}</td>
+                <td className="px-4 py-2 font-medium text-ink">{e.field_name}</td>
                 <td className="px-4 py-2">
                   <DerivationBadge type={e.derivation_type} />
                 </td>
-                <td className="px-4 py-2 text-gray-700">
+                <td className="px-4 py-2 text-ink">
                   {e.normalized_value ?? e.source_value ?? "-"}
                   {e.normalized_unit ? ` ${e.normalized_unit}` : ""}
                 </td>
-                <td className="px-4 py-2 text-gray-500">
+                <td className="px-4 py-2 text-muted">
                   {e.calculation_method ?? e.source_field ?? "-"}
                   {e.calculation_crs ? ` (${e.calculation_crs})` : ""}
                 </td>

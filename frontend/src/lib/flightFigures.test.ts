@@ -48,3 +48,12 @@ describe("job totals", () => {
     );
   });
 });
+
+describe("flightTimeLabel", () => {
+  it("marks a file-name time with an asterisk instead of repeating the caveat", async () => {
+    const { flightTimeLabel } = await import("./flightFigures");
+    const base = { started_at: null, filename_timestamp: "2026-05-12T14:30:00" } as Parameters<typeof flightTimeLabel>[0];
+    expect(flightTimeLabel(base)).toEqual({ text: "2026-05-12 14:30 *", fromFileName: true });
+    expect(flightTimeLabel({ ...base, filename_timestamp: null })).toEqual({ text: "Date unknown", fromFileName: false });
+  });
+});

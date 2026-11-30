@@ -6,10 +6,10 @@ export default async function SettingsPage() {
   const organization = await backendFetch<Organization>("/api/v1/organization");
   return (
     <div className="space-y-6">
-      <h1 className="text-lg font-semibold text-gray-900">Settings · {organization.name}</h1>
+      <h1 className="page-title">Settings · {organization.name}</h1>
       <section className="max-w-xl">
-        <h2 className="text-sm font-semibold text-gray-900">Time zone</h2>
-        <p className="mt-1 text-sm text-gray-500">
+        <h2 className="section-title">Time zone</h2>
+        <p className="mt-1 text-sm text-muted">
           Flight logs record time in UTC. Application records state a local date and start hour (EU
           Regulation 2023/564), in this zone. A change applies to new records only; existing records
           keep the zone they were made in.
@@ -18,9 +18,9 @@ export default async function SettingsPage() {
           {organization.can_edit_settings ? (
             <TimeZoneForm current={organization.time_zone} />
           ) : (
-            <p className="text-sm text-gray-900">
+            <p className="text-sm text-ink">
               {organization.time_zone}
-              <span className="ml-2 text-xs text-gray-500">
+              <span className="ml-2 text-xs text-muted">
                 (only an owner or administrator can change this)
               </span>
             </p>

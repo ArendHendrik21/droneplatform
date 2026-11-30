@@ -36,19 +36,63 @@ export default function CustomerReportsSection({
 
   return (
     <section>
-      <h2 className="text-sm font-semibold text-gray-900">Customer report</h2>
-      <p className="mt-1 text-sm text-gray-500">
+      <h2 className="section-title">Customer report</h2>
+      <p className="mt-1 text-sm text-muted">
         A report for the grower, in Dutch, made from this job&apos;s current data. Each report is a
         new version and never changes afterwards. Sections you leave out are named in the report.
       </p>
 
-      <form action={formAction} className="mt-3 max-w-2xl space-y-3 rounded-md border border-gray-200 bg-white p-4">
+      {reports.length > 0 && (
+        <ul className="section-body list max-w-2xl">
+          {reports.map((report) => (
+            <li key={report.id} className="row">
+              <div>
+                <p className="text-sm font-medium text-ink">
+                  Version {report.version}{" "}
+                  <span
+                    className={`ml-1 text-xs font-normal ${
+                      report.status === "failed" ? "text-danger" : report.status === "ready" ? "text-muted" : "text-warn"
+                    }`}
+                  >
+                    {REPORT_STATUS_LABEL[report.status] ?? report.status}
+                  </span>
+                </p>
+                <p className="text-xs text-muted">
+                  {new Date(report.created_at).toLocaleString()}
+                  {report.excluded_sections.length > 0 &&
+                    ` · left out: ${report.excluded_sections
+                      .map((e) => REPORT_SECTIONS.find((s) => s.key === e.section)?.label ?? e.section)
+                      .join(", ")}`}
+                  {report.status === "failed" && report.error?.message && ` · ${report.error.message}`}
+                </p>
+              </div>
+              {report.status === "ready" && (
+                <div className="flex gap-4">
+                  <Link
+                    href={`/jobs/${jobId}/reports/${report.id}`}
+                    className="text-action"
+                  >
+                    Preview
+                  </Link>
+                  <a
+                    href={`/api/reports/${report.id}/pdf`}
+                    className="text-action"
+                  >
+                    PDF
+                  </a>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form action={formAction} className="mt-4 max-w-2xl space-y-3">
         <fieldset>
-          <legend className="text-xs font-semibold text-gray-700">Include in the report</legend>
-          <ul className="mt-2 space-y-2">
+          <legend className="sub-title">{reports.length > 0 ? "New version" : "Include in the report"}</legend>
+          <ul className="mt-2 space-y-1.5">
             {REPORT_SECTIONS.map(({ key, label }) => (
               <li key={key}>
-                <label className="flex items-center gap-2 text-sm text-gray-900">
+                <label className="flex items-center gap-2 text-sm text-ink">
                   <input
                     type="checkbox"
                     name={`include_${key}`}
@@ -62,80 +106,32 @@ export default function CustomerReportsSection({
                     name={`reason_${key}`}
                     maxLength={500}
                     placeholder="Why left out (internal, not printed)"
-                    className="mt-1 ml-6 w-80 rounded-md border border-gray-300 px-2 py-1 text-xs"
+                    className="mt-1 ml-6 w-80 field text-xs"
                   />
                 )}
               </li>
             ))}
           </ul>
         </fieldset>
-        <label className="block text-xs font-semibold text-gray-700">
+        <label className="block text-sm text-muted">
           Note to the grower (optional, printed as your own words)
           <textarea
             name="operator_note"
             rows={2}
             maxLength={4000}
-            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-normal"
+            className="mt-1 w-full field font-normal"
           />
         </label>
         <button
           type="submit"
           disabled={pending || generating}
-          className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="btn"
         >
           {pending ? "Requesting…" : "Generate report"}
         </button>
-        {state.error && <p className="text-sm text-red-700">{state.error}</p>}
+        {state.error && <p className="text-sm text-danger">{state.error}</p>}
       </form>
 
-      {reports.length > 0 && (
-        <ul className="mt-3 max-w-2xl divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
-          {reports.map((report) => (
-            <li key={report.id} className="flex items-center justify-between px-4 py-3">
-              <div>
-                <p className="text-sm font-medium text-gray-900">
-                  Version {report.version}{" "}
-                  <span
-                    className={`ml-1 rounded px-1.5 py-0.5 text-xs font-medium ${
-                      report.status === "ready"
-                        ? "bg-green-50 text-green-700"
-                        : report.status === "failed"
-                          ? "bg-red-50 text-red-700"
-                          : "bg-gray-100 text-gray-700"
-                    }`}
-                  >
-                    {REPORT_STATUS_LABEL[report.status] ?? report.status}
-                  </span>
-                </p>
-                <p className="text-xs text-gray-500">
-                  {new Date(report.created_at).toLocaleString()}
-                  {report.excluded_sections.length > 0 &&
-                    ` · left out: ${report.excluded_sections
-                      .map((e) => REPORT_SECTIONS.find((s) => s.key === e.section)?.label ?? e.section)
-                      .join(", ")}`}
-                  {report.status === "failed" && report.error?.message && ` · ${report.error.message}`}
-                </p>
-              </div>
-              {report.status === "ready" && (
-                <div className="flex gap-4">
-                  <Link
-                    href={`/jobs/${jobId}/reports/${report.id}`}
-                    className="text-sm font-medium text-blue-700 hover:text-blue-900"
-                  >
-                    Preview
-                  </Link>
-                  <a
-                    href={`/api/reports/${report.id}/pdf`}
-                    className="text-sm font-medium text-blue-700 hover:text-blue-900"
-                  >
-                    PDF
-                  </a>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }

@@ -169,6 +169,7 @@ export interface FlightDetail {
   has_coverage: boolean;
 
   quality_warnings: string[];
+  filename_timestamp?: string | null;
 }
 
 // One flight_source_links row - the full detail behind a FlightSourceSummary,

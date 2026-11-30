@@ -25,7 +25,7 @@ export default function AttachRowForm({
   const [state, formAction, pending] = useActionState(boundAction, initialState);
 
   if (options.length === 0) {
-    return <p className="text-sm text-gray-500">No flights in this job to attach this row to yet.</p>;
+    return <p className="text-sm text-muted">No flights in this job to attach this row to yet.</p>;
   }
 
   return (
@@ -34,7 +34,7 @@ export default function AttachRowForm({
         name="flight_id"
         required
         defaultValue=""
-        className="rounded-md border border-gray-300 px-3 py-2 text-sm"
+        className="field"
       >
         <option value="" disabled>
           Choose a flight...
@@ -48,11 +48,11 @@ export default function AttachRowForm({
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        className="btn"
       >
         {pending ? "Attaching..." : "Attach to this flight"}
       </button>
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      {state.error && <p className="text-sm text-danger">{state.error}</p>}
     </form>
   );
 }

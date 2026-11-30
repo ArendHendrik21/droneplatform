@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
 import { describeFlightType } from "@/lib/sourceLabels";
-import { describeFlightTime, describeTotals, flightFigures, jobFlightTotals } from "@/lib/flightFigures";
+import { describeTotals, flightFigures, flightTimeLabel, jobFlightTotals } from "@/lib/flightFigures";
+import { formatDay } from "@/lib/dates";
 import type {
   ApplicationRecord,
   Customer,
@@ -65,133 +66,168 @@ export default async function JobDetailPage({
   const enrichmentFiles = flightSources.filter((fs) => fs.source_format === "dji_xlsx");
   const otherFiles = flightSources.filter((fs) => fs.source_format !== "dji_xlsx" && !fs.flight_id);
 
+  const facts = [
+    job.customer_name,
+    job.property_name,
+    job.service_requested,
+    job.planned_date ? `planned ${formatDay(job.planned_date)}` : null,
+    job.status === "completed" ? "completed" : null,
+  ].filter(Boolean);
+
   return (
-    <div className="space-y-8">
+    <div className="page">
       <div>
-        <Link href="/jobs" className="text-sm text-gray-500 hover:text-gray-700">
+        <Link href="/jobs" className="text-sm text-muted hover:text-ink">
           &larr; Jobs
         </Link>
-        <h1 className="mt-1 text-lg font-semibold text-gray-900">{job.reference}</h1>
-        <p className="text-sm text-gray-500">Status: {job.status}</p>
+        <h1 className="page-title mt-2">{job.reference}</h1>
+        <p className="meta mt-1">{facts.length > 0 ? facts.join(" · ") : "No customer or parcel yet"}</p>
+
+        <details className="mt-3">
+          <summary className="text-action">Edit job details</summary>
+          <form action={boundUpdate} className="mt-3 max-w-xl space-y-2">
+            <input
+              name="reference"
+              defaultValue={job.reference}
+              required
+              aria-label="Reference"
+              className="w-full field"
+            />
+            <div className="flex gap-2">
+              <select
+                name="customer_id"
+                defaultValue={job.customer_id ?? ""}
+                aria-label="Customer"
+                className="flex-1 field"
+              >
+                <option value="">No customer selected</option>
+                {customers.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                name="property_id"
+                defaultValue={job.property_id ?? ""}
+                aria-label="Property"
+                className="flex-1 field"
+              >
+                <option value="">No property selected</option>
+                {properties.map((property) => (
+                  <option key={property.id} value={property.id}>
+                    {property.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <input
+                name="service_requested"
+                defaultValue={job.service_requested ?? ""}
+                placeholder="Service requested"
+                className="flex-1 field"
+              />
+              <input
+                type="date"
+                name="planned_date"
+                defaultValue={job.planned_date ?? ""}
+                aria-label="Planned date"
+                className="field"
+              />
+            </div>
+            <textarea
+              name="notes"
+              defaultValue={job.notes ?? ""}
+              rows={2}
+              placeholder="Notes"
+              className="w-full field"
+            />
+            <button type="submit" className="btn">
+              Save
+            </button>
+          </form>
+        </details>
+        {job.notes && <p className="meta mt-3 max-w-2xl whitespace-pre-line">{job.notes}</p>}
       </div>
 
-      <section className="max-w-md">
-        <h2 className="text-sm font-semibold text-gray-900">Job details</h2>
-        <form action={boundUpdate} className="mt-2 space-y-2">
-          <input
-            name="reference"
-            defaultValue={job.reference}
-            required
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-          />
-          <div className="flex gap-2">
-            <select
-              name="customer_id"
-              defaultValue={job.customer_id ?? ""}
-              className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
-            >
-              <option value="">No customer selected</option>
-              {customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.name}
-                </option>
-              ))}
-            </select>
-            <select
-              name="property_id"
-              defaultValue={job.property_id ?? ""}
-              className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
-            >
-              <option value="">No property selected</option>
-              {properties.map((property) => (
-                <option key={property.id} value={property.id}>
-                  {property.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex gap-2">
-            <input
-              name="service_requested"
-              defaultValue={job.service_requested ?? ""}
-              placeholder="Service requested"
-              className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="date"
-              name="planned_date"
-              defaultValue={job.planned_date ?? ""}
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <textarea
-            name="notes"
-            defaultValue={job.notes ?? ""}
-            rows={2}
-            placeholder="Notes"
-            className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white"
-          >
-            Save
-          </button>
-        </form>
-      </section>
+      <ParcelCoverageSection coverage={parcelCoverage} />
 
       <section>
-        <h2 className="text-sm font-semibold text-gray-900">Upload flight data</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          Upload your drone&apos;s flight log to create a flight, or an additional report (such as a
-          task report with pilot/battery details) to add detail to an existing one. Processing happens
-          in the background - this page updates automatically.
-        </p>
-        <div className="mt-3">
-          <UploadForm jobId={jobId} />
+        <div className="flex items-baseline justify-between gap-6">
+          <h2 className="section-title">Flights</h2>
+          {flights.length > 0 && (
+            <p className="fine numbers text-right">{describeTotals(jobFlightTotals(flights))}</p>
+          )}
         </div>
-      </section>
-
-      <section>
-        <h2 className="text-sm font-semibold text-gray-900">Flights</h2>
-        {flights.length > 0 && (
-          <p className="mt-1 text-xs text-gray-500">{describeTotals(jobFlightTotals(flights))}</p>
-        )}
         {flights.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-500">No flights yet - upload a flight log above.</p>
+          <p className="meta section-body">No flights yet - upload a flight log below.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
-            {flights.map((flight) => (
-              <li key={flight.id} className="flex items-center justify-between px-4 py-3">
-                <div>
-                  <Link
-                    href={`/flights/${flight.id}`}
-                    className="text-sm font-medium text-gray-900 hover:text-blue-700"
-                  >
+          <table className="section-body numbers w-full text-left text-sm">
+            <thead className="border-b border-rule text-xs text-muted">
+              <tr>
+                <th className="py-2 pr-4 font-normal">Time</th>
+                <th className="hidden py-2 pr-4 font-normal sm:table-cell">Aircraft</th>
+                <th className="py-2 pr-4 font-normal">Type</th>
+                <th className="py-2 font-normal">Figures</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-rule border-b border-rule">
+              {flights.map((flight) => (
+                <tr key={flight.id}>
+                  <td className="py-2.5 pr-4 align-top">
+                    <Link href={`/flights/${flight.id}`} className="link">
+                      {flightTimeLabel(flight).text}
+                    </Link>
+                  </td>
+                  <td className="hidden py-2.5 pr-4 align-top sm:table-cell">
                     {flight.aircraft_manufacturer ?? "Unknown aircraft"}
                     {flight.aircraft_model ? ` (${flight.aircraft_model})` : ""}
-                  </Link>
-                  <p className="text-xs text-gray-500">
-                    {describeFlightTime(flight)}
-                    {" · "}
-                    {describeFlightType(flight.flight_type)}
-                    {flightFigures(flight).map((figure) => ` · ${figure}`).join("")}
+                  </td>
+                  <td className="py-2.5 pr-4 align-top">{describeFlightType(flight.flight_type)}</td>
+                  <td className="py-2.5 align-top text-muted">
+                    {flightFigures(flight).join(" · ")}
                     {flight.source_files.length > 1 && ` · ${flight.source_files.length} files`}
-                  </p>
-                </div>
-                <Link
-                  href={`/flights/${flight.id}`}
-                  className="text-sm font-medium text-blue-700 hover:text-blue-900"
-                >
-                  View flight &rarr;
-                </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {flights.some((f) => flightTimeLabel(f).fromFileName) && (
+          <p className="fine mt-2">* Time from the drone&apos;s file name; its time zone is not confirmed.</p>
+        )}
+        <details className="mt-4">
+          <summary className="text-action">Upload flight data</summary>
+          <p className="fine mt-2 max-w-2xl">
+            Your drone&apos;s flight log (KML/KMZ) creates a flight; a task report (XLSX) adds detail to
+            existing flights. Processing runs in the background and this page updates by itself.
+          </p>
+          <div className="mt-3">
+            <UploadForm jobId={jobId} />
+          </div>
+        </details>
+      </section>
+
+      {otherFiles.length > 0 && (
+        <section className="-mt-6">
+          <h2 className="sub-title">Files in processing</h2>
+          <p className="fine mt-1">Still being processed, or could not be turned into a flight.</p>
+          <ul className="section-body list">
+            {otherFiles.map((fs) => (
+              <li key={fs.source_file_id} className="row">
+                <p className="text-sm font-medium text-ink">{fs.original_filename}</p>
+                {fs.latest_processing_run_id && (
+                  <ProcessingStatusBadge
+                    runId={fs.latest_processing_run_id}
+                    initialStatus={fs.latest_processing_run_status}
+                  />
+                )}
               </li>
             ))}
           </ul>
-        )}
-      </section>
-
-      <ParcelCoverageSection coverage={parcelCoverage} />
+        </section>
+      )}
 
       <ApplicationRecordsSection
         jobId={jobId}
@@ -204,49 +240,27 @@ export default async function JobDetailPage({
 
       {enrichmentFiles.length > 0 && (
         <section>
-          <h2 className="text-sm font-semibold text-gray-900">Additional reports</h2>
-          <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
+          <h2 className="section-title">Additional reports</h2>
+          <ul className="section-body list">
             {enrichmentFiles.map((fs) => (
-              <li key={fs.source_file_id} className="flex items-center justify-between px-4 py-3">
+              <li key={fs.source_file_id} className="row">
                 <div>
-                  <p className="text-sm font-medium text-gray-900">{fs.original_filename}</p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-sm font-medium text-ink">{fs.original_filename}</p>
+                  <p className="text-xs text-muted">
                     {fs.enrichment_row_count} flight{fs.enrichment_row_count === 1 ? "" : "s"} described
                   </p>
                 </div>
                 {fs.unresolved_row_count > 0 ? (
                   <Link
                     href={`/jobs/${jobId}/sources/${fs.source_file_id}`}
-                    className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 hover:bg-amber-100"
+                    className="text-sm text-warn underline-offset-4 hover:underline"
                   >
                     {fs.unresolved_row_count} need{fs.unresolved_row_count === 1 ? "s" : ""} review &rarr;
                   </Link>
                 ) : (
-                  <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
+                  <span className="text-sm text-muted">
                     All matched
                   </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {otherFiles.length > 0 && (
-        <section>
-          <h2 className="text-sm font-semibold text-gray-900">Processing</h2>
-          <p className="mt-1 text-xs text-gray-400">
-            Files still being processed, or that could not be turned into a flight.
-          </p>
-          <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
-            {otherFiles.map((fs) => (
-              <li key={fs.source_file_id} className="flex items-center justify-between px-4 py-3">
-                <p className="text-sm font-medium text-gray-900">{fs.original_filename}</p>
-                {fs.latest_processing_run_id && (
-                  <ProcessingStatusBadge
-                    runId={fs.latest_processing_run_id}
-                    initialStatus={fs.latest_processing_run_status}
-                  />
                 )}
               </li>
             ))}
