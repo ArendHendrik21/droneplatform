@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login"];
+// /r/<token>: a customer opening a report share link - no account
+// (docs/adr/0008-report-delivery.md). The backend checks the token.
+const PUBLIC_PATHS = ["/login", "/r/"];
 
 // Refreshes the Supabase session cookie on every request and gates access to
 // everything except the login page. Authorization for actual business data

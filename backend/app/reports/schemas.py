@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.reports.models import CustomerReportStatus, ReportSection
+from app.reports.models import CustomerReportStatus, ReportDeliveryChannel, ReportSection
 
 
 class ExcludedSection(BaseModel):
@@ -52,3 +52,55 @@ class CustomerReportSummary(BaseModel):
 
 class CustomerReportDetail(CustomerReportSummary):
     snapshot: dict | None
+
+
+class ReportDeliveryCreateRequest(BaseModel):
+    channel: ReportDeliveryChannel
+    recipient: str = Field(min_length=1, max_length=320)
+    note: str | None = Field(default=None, max_length=1000)
+    # For a delivery the operator made outside the platform (PDF e-mailed,
+    # handed over): when it happened. A share link is sent now.
+    sent_at: datetime | None = None
+    # Share links only: how long the link works (SECURITY.md §12: short-lived).
+    link_valid_days: int = Field(default=14, ge=1, le=30)
+
+    @field_validator("recipient")
+    @classmethod
+    def _strip_recipient(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("recipient must not be blank")
+        return value
+
+    @field_validator("sent_at")
+    @classmethod
+    def _aware(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            raise ValueError("sent_at must include a time zone")
+        return value
+
+
+class ReportDeliveryResponse(BaseModel):
+    id: uuid.UUID
+    report_id: uuid.UUID
+    job_id: uuid.UUID
+    report_version: int
+    pdf_sha256: str
+    channel: ReportDeliveryChannel
+    recipient: str
+    note: str | None
+    sent_at: datetime
+    link_expires_at: datetime | None
+    link_status: str | None  # active / expired / revoked; None for other channels
+    opened_at: datetime | None
+    last_opened_at: datetime | None
+    open_count: int
+    revoked_at: datetime | None
+    created_by_user_id: uuid.UUID | None
+    created_at: datetime
+
+
+class ReportDeliveryCreated(ReportDeliveryResponse):
+    # The share link, returned once: only its SHA-256 is stored, so it cannot
+    # be shown again. A new link is a new delivery.
+    link_url: str | None

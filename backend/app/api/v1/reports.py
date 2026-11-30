@@ -7,26 +7,42 @@ version is frozen and never edited or deleted, so there is no PATCH and no
 DELETE. Staff roles only, like the job dossier it is generated from.
 """
 
+import hashlib
 import uuid
+from datetime import UTC, datetime, timedelta
 
+import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.service import record_audit_event
 from app.auth.context import RequestContext
 from app.auth.dependencies import require_staff_role
+from app.config.settings import get_settings
 from app.jobs.models import Job
 from app.processing import service as processing_service
-from app.reports.models import CustomerReport, CustomerReportStatus
+from app.reports.delivery import link_status, looks_like_token, new_link_token, token_sha256
+from app.reports.models import (
+    CustomerReport,
+    CustomerReportStatus,
+    ReportDelivery,
+    ReportDeliveryChannel,
+    report_link_tokens,
+)
 from app.reports.schemas import (
     CustomerReportCreateRequest,
     CustomerReportDetail,
     CustomerReportSummary,
+    ReportDeliveryCreated,
+    ReportDeliveryCreateRequest,
+    ReportDeliveryResponse,
 )
 from app.reports.tasks import report_filename, report_generate_task
-from app.shared.db import get_db_session
+from app.shared.db import get_db_session, set_tenant_context
 from app.shared.storage import StorageService
+
+logger = structlog.get_logger(__name__)
 
 router = APIRouter(tags=["reports"])
 
@@ -188,5 +204,218 @@ async def download_report_pdf(
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
             "X-Content-SHA256": report.pdf_sha256 or "",
+        },
+    )
+
+
+# --- delivery (PROJECT_SPEC.md §15; docs/adr/0008-report-delivery.md) ------
+
+
+def _delivery_response(delivery: ReportDelivery, now: datetime) -> dict:
+    return {
+        "id": delivery.id,
+        "report_id": delivery.report_id,
+        "job_id": delivery.job_id,
+        "report_version": delivery.report_version,
+        "pdf_sha256": delivery.pdf_sha256,
+        "channel": delivery.channel,
+        "recipient": delivery.recipient,
+        "note": delivery.note,
+        "sent_at": delivery.sent_at,
+        "link_expires_at": delivery.link_expires_at,
+        "link_status": link_status(delivery, now),
+        "opened_at": delivery.opened_at,
+        "last_opened_at": delivery.last_opened_at,
+        "open_count": delivery.open_count,
+        "revoked_at": delivery.revoked_at,
+        "created_by_user_id": delivery.created_by_user_id,
+        "created_at": delivery.created_at,
+    }
+
+
+@router.post(
+    "/reports/{report_id}/deliveries",
+    response_model=ReportDeliveryCreated,
+    status_code=status.HTTP_201_CREATED,
+)
+async def record_delivery(
+    report_id: uuid.UUID,
+    payload: ReportDeliveryCreateRequest,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> ReportDeliveryCreated:
+    """Record that a report version was delivered. For a share link this
+    also creates the link; it is returned once and never stored."""
+    report = await _get_report_or_404(session, report_id)
+    if report.status != CustomerReportStatus.READY or report.pdf_sha256 is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Report is not ready")
+
+    now = datetime.now(UTC)
+    is_link = payload.channel == ReportDeliveryChannel.SHARE_LINK
+    if is_link and payload.sent_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A share link is sent now; sent_at applies to deliveries made outside the platform",
+        )
+    sent_at = payload.sent_at or now
+    if sent_at > now + timedelta(minutes=5):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="sent_at is in the future"
+        )
+    if report.generated_at is not None and sent_at < report.generated_at:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="sent_at is before this report version was generated",
+        )
+
+    delivery = ReportDelivery(
+        id=uuid.uuid4(),
+        organization_id=context.organization_id,
+        report_id=report.id,
+        job_id=report.job_id,
+        report_version=report.version,
+        pdf_sha256=report.pdf_sha256,
+        channel=payload.channel,
+        recipient=payload.recipient,
+        note=payload.note,
+        sent_at=sent_at,
+        link_expires_at=now + timedelta(days=payload.link_valid_days) if is_link else None,
+        open_count=0,
+        created_by_user_id=context.user_id,
+    )
+    session.add(delivery)
+    await session.flush()
+    await session.refresh(delivery)
+
+    link_url = None
+    if is_link:
+        token, digest = new_link_token()
+        await session.execute(
+            insert(report_link_tokens).values(
+                token_sha256=digest, delivery_id=delivery.id, organization_id=context.organization_id
+            )
+        )
+        link_url = f"{get_settings().public_app_url.rstrip('/')}/r/{token}"
+
+    await record_audit_event(
+        session,
+        organization_id=context.organization_id,
+        actor_user_id=context.user_id,
+        event_type="report_delivery.recorded",
+        entity_type="report_delivery",
+        entity_id=delivery.id,
+        detail={"report_id": str(report.id), "version": report.version, "channel": payload.channel.value},
+    )
+    return ReportDeliveryCreated(**_delivery_response(delivery, now), link_url=link_url)
+
+
+@router.get("/reports/{report_id}/deliveries", response_model=list[ReportDeliveryResponse])
+async def list_deliveries(
+    report_id: uuid.UUID,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[ReportDeliveryResponse]:
+    await _get_report_or_404(session, report_id)
+    deliveries = (
+        (
+            await session.execute(
+                select(ReportDelivery)
+                .where(ReportDelivery.report_id == report_id)
+                .order_by(ReportDelivery.sent_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    now = datetime.now(UTC)
+    return [ReportDeliveryResponse(**_delivery_response(d, now)) for d in deliveries]
+
+
+@router.post("/report-deliveries/{delivery_id}/revoke", response_model=ReportDeliveryResponse)
+async def revoke_delivery_link(
+    delivery_id: uuid.UUID,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> ReportDeliveryResponse:
+    """Stop a share link from working. The delivery record itself stays."""
+    delivery = await session.get(ReportDelivery, delivery_id)
+    if delivery is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Delivery not found")
+    if delivery.channel != ReportDeliveryChannel.SHARE_LINK:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only a share link can be revoked")
+    if delivery.revoked_at is None:
+        delivery.revoked_at = datetime.now(UTC)
+        delivery.revoked_by_user_id = context.user_id
+        await session.flush()
+        await record_audit_event(
+            session,
+            organization_id=context.organization_id,
+            actor_user_id=context.user_id,
+            event_type="report_delivery.revoked",
+            entity_type="report_delivery",
+            entity_id=delivery.id,
+            detail={"report_id": str(delivery.report_id)},
+        )
+    return ReportDeliveryResponse(**_delivery_response(delivery, datetime.now(UTC)))
+
+
+@router.get("/public/report-links/{token}", include_in_schema=False)
+async def open_report_link(token: str, session: AsyncSession = Depends(get_db_session)) -> Response:
+    """The customer's side of a share link: no login. The token resolves to
+    one delivery of one report version (SECURITY.md §12); expired or revoked
+    links answer 410, unknown ones 404, and every opening is recorded."""
+    if not looks_like_token(token):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
+    resolved = (
+        await session.execute(
+            text("SELECT delivery_id, organization_id FROM resolve_report_link(:digest)"),
+            {"digest": token_sha256(token)},
+        )
+    ).first()
+    if resolved is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
+    await set_tenant_context(session, organization_id=resolved.organization_id)
+
+    delivery = await session.get(ReportDelivery, resolved.delivery_id)
+    if delivery is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
+    now = datetime.now(UTC)
+    state = link_status(delivery, now)
+    if state != "active":
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=f"Link {state}")
+
+    report = await session.get(CustomerReport, delivery.report_id)
+    job = await session.get(Job, delivery.job_id)
+    if report is None or job is None or report.pdf_storage_key is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
+    content = StorageService().download(key=report.pdf_storage_key)
+    if hashlib.sha256(content).hexdigest() != delivery.pdf_sha256:
+        # The stored file is not the one that was delivered: refuse rather
+        # than serve something else under this delivery's name.
+        logger.error("report_pdf_checksum_mismatch", delivery_id=str(delivery.id))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Report unavailable")
+
+    delivery.opened_at = delivery.opened_at or now
+    delivery.last_opened_at = now
+    delivery.open_count = delivery.open_count + 1
+    await session.flush()
+    await record_audit_event(
+        session,
+        organization_id=delivery.organization_id,
+        actor_user_id=None,
+        event_type="report_delivery.opened",
+        entity_type="report_delivery",
+        entity_id=delivery.id,
+        detail={"open_count": delivery.open_count},
+    )
+    filename = report_filename(job.reference, report.version)
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="{filename}"',
+            "Cache-Control": "no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+            "Referrer-Policy": "no-referrer",
         },
     )

@@ -460,3 +460,29 @@ export interface ReportSnapshot {
 export interface CustomerReportDetail extends CustomerReportSummary {
   snapshot: ReportSnapshot | null;
 }
+
+export type ReportDeliveryChannel = "share_link" | "pdf_sent_by_operator" | "handed_over";
+
+export interface ReportDelivery {
+  id: string;
+  report_id: string;
+  job_id: string;
+  report_version: number;
+  pdf_sha256: string;
+  channel: ReportDeliveryChannel;
+  recipient: string;
+  note: string | null;
+  sent_at: string;
+  link_expires_at: string | null;
+  link_status: "active" | "expired" | "revoked" | null;
+  opened_at: string | null;
+  last_opened_at: string | null;
+  open_count: number;
+  revoked_at: string | null;
+  created_by_user_id: string | null;
+  created_at: string;
+}
+
+export interface ReportDeliveryCreated extends ReportDelivery {
+  link_url: string | null;
+}
