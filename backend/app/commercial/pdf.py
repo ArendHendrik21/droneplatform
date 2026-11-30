@@ -51,6 +51,8 @@ def render_document_pdf(document: dict) -> bytes:
     sender, customer, job = parties["sender"], parties.get("customer"), parties.get("job") or {}
     lines = parse_lines(document["lines"])
     result = totals(lines)
+    credits = document.get("credits_number")  # a credit invoice: amounts count negative
+    factor = -1 if credits else 1
 
     story: list = []
     sender_block = _address(sender)
@@ -73,12 +75,14 @@ def render_document_pdf(document: dict) -> bytes:
     header.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
     story += [header, Spacer(1, 10 * mm)]
 
-    title = "Offerte" if kind == "quote" else "Factuur"
+    title = "Offerte" if kind == "quote" else ("Creditfactuur" if credits else "Factuur")
     story.append(_p(f"{title} {document['number']}", "title"))
     meta = [("Datum", fmt_date(document["issue_date"]))]
     if kind == "quote" and document.get("valid_until"):
         meta.append(("Geldig tot", fmt_date(document["valid_until"])))
-    if kind == "invoice" and document.get("due_date"):
+    if credits:
+        meta.append(("Credit op", f"factuur {credits} van {fmt_date(document.get('credits_issue_date'))}"))
+    if kind == "invoice" and document.get("due_date") and not credits:
         meta.append(("Vervaldatum", fmt_date(document["due_date"])))
     if job.get("reference"):
         meta.append(("Opdracht", job["reference"]))
@@ -114,7 +118,7 @@ def render_document_pdf(document: dict) -> bytes:
                 _p(f"{_quantity(quantity)} {unit}", "cell"),
                 _p(f"{euro(line.unit_price_cents)} / {unit}", "cell"),
                 _p(f"{_quantity(line.vat_rate)}%", "cell"),
-                _p(euro(line.total_cents()), "cell"),
+                _p(euro(factor * line.total_cents()), "cell"),
             ]
         )
     table = Table(rows, colWidths=[70 * mm, 28 * mm, 32 * mm, 14 * mm, 26 * mm], hAlign="LEFT", repeatRows=1)
@@ -130,12 +134,15 @@ def render_document_pdf(document: dict) -> bytes:
     )
     story += [table, Spacer(1, 4 * mm)]
 
-    sums = [("Subtotaal", euro(result.subtotal_cents))]
+    sums = [("Subtotaal", euro(factor * result.subtotal_cents))]
     for rate, amounts in result.vat_by_rate.items():
         sums.append(
-            (f"Btw {rate.replace('.', ',')}% over {euro(amounts['base_cents'])}", euro(amounts["vat_cents"]))
+            (
+                f"Btw {rate.replace('.', ',')}% over {euro(factor * amounts['base_cents'])}",
+                euro(factor * amounts["vat_cents"]),
+            )
         )
-    sums.append(("Totaal", euro(result.total_cents)))
+    sums.append(("Totaal", euro(factor * result.total_cents)))
     sums_table = Table(
         [[_p(k, "cell"), _p(v, "cell")] for k, v in sums], colWidths=[60 * mm, 30 * mm], hAlign="RIGHT"
     )
@@ -150,7 +157,9 @@ def render_document_pdf(document: dict) -> bytes:
     )
     story += [sums_table, Spacer(1, 8 * mm)]
 
-    if kind == "invoice":
+    if credits:
+        story.append(_p(f"Deze creditfactuur corrigeert factuur {credits}."))
+    elif kind == "invoice":
         due = fmt_date(document.get("due_date")) or "de vervaldatum"
         iban = sender.get("iban") or "het rekeningnummer van de uitvoerder"
         story.append(

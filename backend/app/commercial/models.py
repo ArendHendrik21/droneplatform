@@ -87,7 +87,7 @@ class Quote(_CommercialDocument, Base):
 
 class Invoice(_CommercialDocument, Base):
     """PROJECT_SPEC.md §17; docs/adr/0010-quotes-invoices.md. Numbered
-    consecutively and frozen when issued; a correction is a new invoice."""
+    consecutively and frozen when issued; corrected by a credit invoice."""
 
     __tablename__ = "invoices"
 
@@ -100,3 +100,12 @@ class Invoice(_CommercialDocument, Base):
     )
     area_basis: Mapped[str | None] = mapped_column(String(20), nullable=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set on a credit invoice: the invoice it corrects (alembic 0019). Its
+    # totals are stored negative.
+    credits_invoice_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("invoices.id", ondelete="RESTRICT"), nullable=True
+    )
+
+    @property
+    def is_credit(self) -> bool:
+        return self.credits_invoice_id is not None

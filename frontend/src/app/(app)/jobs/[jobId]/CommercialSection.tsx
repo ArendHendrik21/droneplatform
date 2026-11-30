@@ -16,6 +16,7 @@ import {
   cancelInvoice,
   createInvoice,
   createQuote,
+  creditInvoice,
   decideQuote,
   markInvoicePaid,
   saveInvoice,
@@ -165,7 +166,13 @@ export default function CommercialSection({ jobId, summary }: { jobId: string; s
                 {invoice.status === "issued" && (
                   <button type="button" className="text-action" disabled={pending}
                     onClick={() => run(() => markInvoicePaid(jobId, invoice.id))}>
-                    Mark paid
+                    {invoice.credits_invoice_id ? "Mark settled" : "Mark paid"}
+                  </button>
+                )}
+                {!invoice.credits_invoice_id && !draftInvoice && invoice.total_cents - invoice.credited_cents > 0 && (
+                  <button type="button" className="text-action" disabled={pending}
+                    onClick={() => run(() => creditInvoice(jobId, invoice.id))}>
+                    Credit
                   </button>
                 )}
               </DocumentRow>
@@ -221,10 +228,15 @@ function DocumentRow({ document, children }: { document: CommercialDocument; chi
       <span>
         <span className="font-medium text-ink">{document.number}</span>
         <span className="text-muted">
+          {document.credits_invoice_number && ` · credit for ${document.credits_invoice_number}`}
           {" "}
           · {STATUS_LABEL[document.status] ?? document.status} · {formatEuro(document.total_cents)} incl. VAT
           {document.area_m2 !== null && ` · ${formatAreaHa(document.area_m2)}`}
           {document.area_basis && ` (${AREA_BASIS_LABEL[document.area_basis] ?? document.area_basis})`}
+          {document.credited_cents > 0 &&
+            (document.credited_cents >= document.total_cents
+              ? " · fully credited"
+              : ` · ${formatEuro(document.credited_cents)} credited`)}
         </span>
       </span>
       <span className="flex items-baseline gap-4">
@@ -256,9 +268,13 @@ function DraftEditor({
   return (
     <form action={formAction} className="mt-3 space-y-3">
       <p className="fine">
-        Draft {document.kind}
-        {document.area_basis && ` · ${AREA_BASIS_LABEL[document.area_basis] ?? document.area_basis}`}. Once{" "}
-        {document.kind === "quote" ? "sent" : "issued"} it gets a number and cannot be changed.
+        {document.credits_invoice_number
+          ? `Draft credit for invoice ${document.credits_invoice_number}. Remove or lower lines for a partial credit; the amounts are subtracted. Once issued it gets a number and cannot be changed.`
+          : <>
+              Draft {document.kind}
+              {document.area_basis && ` · ${AREA_BASIS_LABEL[document.area_basis] ?? document.area_basis}`}. Once{" "}
+              {document.kind === "quote" ? "sent" : "issued"} it gets a number and cannot be changed.
+            </>}
       </p>
       <LinesEditor initial={document.lines} />
       {extra}
