@@ -32,6 +32,7 @@ def _to_response(property_: Property, boundary) -> PropertyResponse:
     return PropertyResponse(
         id=property_.id,
         name=property_.name,
+        parcel_reference=property_.parcel_reference,
         current_boundary=(
             PropertyBoundarySummary.model_validate(boundary) if boundary is not None else None
         ),
@@ -66,7 +67,11 @@ async def create_property(
     context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> PropertyResponse:
-    property_ = Property(organization_id=context.organization_id, name=payload.name)
+    property_ = Property(
+        organization_id=context.organization_id,
+        name=payload.name,
+        parcel_reference=(payload.parcel_reference or "").strip() or None,
+    )
     session.add(property_)
     await session.flush()
     await record_audit_event(

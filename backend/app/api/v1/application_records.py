@@ -17,7 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application_records import service
 from app.application_records.models import ApplicationRecord
-from app.application_records.prefill import propose_from_flights
+from app.application_records.prefill import (
+    PrefillResult,
+    add_parcel_reference_from_property,
+    propose_from_flights,
+)
 from app.application_records.schemas import (
     ApplicationRecordCreateRequest,
     ApplicationRecordResponse,
@@ -109,6 +113,15 @@ async def create_application_record(
     explicit = payload.model_dump(
         exclude_unset=True, exclude={"type_of_use", "prefill_from_flights"}
     )
+    # The parcel is the property's, not the flights': inherit it whether or
+    # not flight prefill was asked for, unless the operator typed one.
+    if "parcel_reference" not in explicit and job.property_id is not None:
+        property_ = await session.get(Property, job.property_id)
+        if property_ is not None and property_.parcel_reference:
+            prefill = prefill or PrefillResult(time_zone=time_zone)
+            add_parcel_reference_from_property(
+                prefill, property_id=property_.id, parcel_reference=property_.parcel_reference
+            )
     record = await service.create_record(
         session,
         organization_id=context.organization_id,

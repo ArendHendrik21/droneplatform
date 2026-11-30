@@ -35,6 +35,25 @@ describe("updateProperty", () => {
       expect.objectContaining({ method: "PATCH", body: JSON.stringify({ name: "Renamed field" }) })
     );
   });
+
+  it("sends the parcel reference, and a blank one as null", async () => {
+    backendFetchMock.mockResolvedValue({});
+    const fd = new FormData();
+    fd.set("name", "Field 12");
+    fd.set("parcel_reference", " NL-0123 ");
+    await updateProperty("prop-1", fd);
+    expect(backendFetchMock).toHaveBeenLastCalledWith(
+      "/api/v1/properties/prop-1",
+      expect.objectContaining({ body: JSON.stringify({ name: "Field 12", parcel_reference: "NL-0123" }) })
+    );
+
+    fd.set("parcel_reference", "  ");
+    await updateProperty("prop-1", fd);
+    expect(backendFetchMock).toHaveBeenLastCalledWith(
+      "/api/v1/properties/prop-1",
+      expect.objectContaining({ body: JSON.stringify({ name: "Field 12", parcel_reference: null }) })
+    );
+  });
 });
 
 describe("drawBoundary", () => {

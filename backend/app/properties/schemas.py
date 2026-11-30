@@ -1,17 +1,24 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.properties.models import PropertyBoundarySource
 
 
 class PropertyCreateRequest(BaseModel):
     name: str
+    parcel_reference: str | None = Field(default=None, max_length=200)
 
 
 class PropertyUpdateRequest(BaseModel):
     name: str | None = None
+    parcel_reference: str | None = Field(default=None, max_length=200)
+
+    @field_validator("parcel_reference")
+    @classmethod
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        return (value.strip() or None) if value is not None else None
 
 
 class PropertyBoundarySummary(BaseModel):
@@ -35,6 +42,7 @@ class PropertyResponse(BaseModel):
 
     id: uuid.UUID
     name: str
+    parcel_reference: str | None = None
     current_boundary: PropertyBoundarySummary | None = None
 
 

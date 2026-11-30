@@ -23,6 +23,11 @@ class Property(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base
     __tablename__ = "properties"
 
     name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # Annex A item 4 of Regulation (EU) 2023/564: the official parcel (IACS
+    # land unit) or the Member State's alternative. Entered once here and
+    # inherited by new Application records (alembic 0012). Free text: the
+    # identifier format differs per Member State.
+    parcel_reference: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class PropertyBoundarySource(enum.StrEnum):

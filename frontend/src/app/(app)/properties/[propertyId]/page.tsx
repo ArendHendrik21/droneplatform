@@ -117,15 +117,30 @@ export default async function PropertyDetailPage({
         </section>
       )}
 
-      <section className="max-w-sm">
+      <section className="max-w-md">
         <h2 className="text-sm font-semibold text-gray-900">Details</h2>
-        <form action={boundUpdate} className="mt-2 flex gap-2">
-          <input
-            name="name"
-            defaultValue={property.name}
-            required
-            className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm"
-          />
+        <form action={boundUpdate} className="mt-2 space-y-2">
+          <label className="block text-xs text-gray-600">
+            Name
+            <input
+              name="name"
+              defaultValue={property.name}
+              required
+              className="mt-0.5 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="block text-xs text-gray-600">
+            Parcel reference
+            <input
+              name="parcel_reference"
+              defaultValue={property.parcel_reference ?? ""}
+              placeholder="Official parcel (IACS) identifier"
+              className="mt-0.5 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+            />
+            <span className="mt-0.5 block text-[11px] text-gray-400">
+              New application records for jobs on this property start with this value.
+            </span>
+          </label>
           <button
             type="submit"
             className="rounded-md bg-gray-900 px-4 py-2 text-sm font-medium text-white"

@@ -9,10 +9,15 @@ export async function updateProperty(propertyId: string, formData: FormData) {
   if (!name) {
     throw new Error("Name is required");
   }
+  const body: { name: string; parcel_reference?: string | null } = { name };
+  if (formData.has("parcel_reference")) {
+    // Blank clears it; the backend stores null.
+    body.parcel_reference = String(formData.get("parcel_reference") ?? "").trim() || null;
+  }
   await backendFetch(`/api/v1/properties/${propertyId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(body),
   });
   revalidatePath(`/properties/${propertyId}`);
   revalidatePath("/properties");

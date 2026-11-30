@@ -211,6 +211,7 @@ export function recordPayloadFromForm(formData: FormData, { onlyChanged }: { onl
 export function describeOrigin(record: ApplicationRecord, field: string): string | null {
   const row = record.provenance[field];
   if (!row) return null;
+  if (row.source_format === "property") return "From the property";
   if (row.derivation_type === "user_entered") return "Entered";
   if (row.source_format === "parcel_coverage") return "From flights, within the parcel (calculated)";
   if (row.source_format === "flights") return "From flights (combined)";
