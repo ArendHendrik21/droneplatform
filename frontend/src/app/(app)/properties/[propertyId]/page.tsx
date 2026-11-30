@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { FeatureCollection } from "geojson";
 import { backendFetch, BackendError } from "@/lib/backend";
-import type { Property, PropertyBoundary } from "@/lib/types";
+import type { Observation, Property, PropertyBoundary } from "@/lib/types";
+import { categoryLabel } from "@/lib/observations";
+import { formatDay } from "@/lib/dates";
 import { drawBoundary, importBoundaryGeoJson, updateProperty } from "./actions";
 import PropertyBoundaryMap from "./PropertyBoundaryMap";
 import BrpImportForm from "./BrpImportForm";
@@ -35,9 +37,10 @@ export default async function PropertyDetailPage({
     throw error;
   }
 
-  const [boundaryGeoJson, history] = await Promise.all([
+  const [boundaryGeoJson, history, observations] = await Promise.all([
     backendFetch<FeatureCollection>(`/api/v1/properties/${propertyId}/boundary/geojson`),
     backendFetch<PropertyBoundary[]>(`/api/v1/properties/${propertyId}/boundary/history`),
+    backendFetch<Observation[]>(`/api/v1/properties/${propertyId}/observations`),
   ]);
 
   const boundUpdate = updateProperty.bind(null, propertyId);
@@ -100,6 +103,33 @@ export default async function PropertyDetailPage({
             Import
           </button>
         </form>
+      </section>
+
+      <section>
+        <h2 className="section-title">Observations</h2>
+        {observations.length === 0 ? (
+          <p className="meta section-body">
+            Nothing recorded on this parcel yet. Observations are recorded from a job.
+          </p>
+        ) : (
+          <ul className="section-body list">
+            {observations.map((o) => (
+              <li key={o.id} className="grid grid-cols-[9rem_1fr] gap-6 py-3 text-sm">
+                <span className="numbers text-muted">{formatDay(o.observed_at.slice(0, 10))}</span>
+                <span>
+                  <span className="font-medium text-ink">{categoryLabel(o.category)}</span>
+                  {o.status === "proposed" && <span className="note-warn"> · proposal, not reviewed</span>}
+                  <span className="block whitespace-pre-line text-ink">{o.description}</span>
+                  {o.job_id && (
+                    <Link href={`/jobs/${o.job_id}`} className="fine link">
+                      Job
+                    </Link>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {history.length > 0 && (

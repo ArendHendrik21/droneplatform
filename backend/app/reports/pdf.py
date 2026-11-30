@@ -52,11 +52,12 @@ LAYER_STYLE: dict[str, dict] = {
     "parcel_covered": {"fill": colors.HexColor("#7FB685"), "label": "Behandeld binnen perceel"},
     "sprayed_outside": {"fill": colors.HexColor("#B07AA1"), "label": "Behandeld buiten perceel"},
     "parcel_boundary": {"stroke": INK, "label": "Perceelgrens"},
+    "observation": {"marker": INK, "label": "Waarneming"},
 }
 # Gaps are drawn over the covered area, true to scale: a strip wide enough to
 # print is visible; seams narrower than a printed line are not drawn wider
 # than they are (the figures below the map count every square metre).
-LAYER_ORDER = ("parcel_covered", "parcel_uncovered", "sprayed_outside", "parcel_boundary")
+LAYER_ORDER = ("parcel_covered", "parcel_uncovered", "sprayed_outside", "parcel_boundary", "observation")
 
 _base = getSampleStyleSheet()
 STYLES = {
@@ -191,22 +192,53 @@ class MapFlowable(Flowable):
         super().__init__()
         self.width = width
         self.height = height
-        self._layers: list[tuple[str, BaseGeometry]] = []
+        # (layer, geometry in metres, feature properties), in drawing order.
+        self._layers: list[tuple[str, BaseGeometry, dict]] = []
         geometries = [shape(f["geometry"]) for f in features]
         if not geometries:
             return
         epsg = select_calculation_crs(unary_union(geometries))
-        by_layer = {f["properties"]["layer"]: shape(f["geometry"]) for f in features}
         for layer in LAYER_ORDER:
-            if layer in by_layer:
-                self._layers.append((layer, reproject(by_layer[layer], epsg)))
+            for feature in features:
+                if feature["properties"]["layer"] == layer:
+                    self._layers.append(
+                        (layer, reproject(shape(feature["geometry"]), epsg), feature["properties"])
+                    )
 
     @property
     def layers(self) -> list[str]:
-        return [name for name, _ in self._layers]
+        return list(dict.fromkeys(name for name, _, _ in self._layers))
 
     def wrap(self, avail_width: float, avail_height: float) -> tuple[float, float]:
         return self.width, self.height
+
+    def _draw_observation(self, geometry: BaseGeometry, properties: dict, to_page) -> None:
+        canvas = self.canv
+        label = str(properties.get("number", ""))
+        if geometry.geom_type == "Point":
+            x, y = to_page(geometry.x, geometry.y)
+        else:
+            for polygon in getattr(geometry, "geoms", [geometry]):
+                path = canvas.beginPath()
+                coords = list(polygon.exterior.coords)
+                path.moveTo(*to_page(*coords[0]))
+                for point in coords[1:]:
+                    path.lineTo(*to_page(*point))
+                path.close()
+                canvas.setStrokeColor(INK)
+                canvas.setLineWidth(1)
+                canvas.setDash(3, 2)
+                canvas.drawPath(path, stroke=1, fill=0)
+                canvas.setDash()
+            point = geometry.representative_point()
+            x, y = to_page(point.x, point.y)
+        canvas.setFillColor(colors.white)
+        canvas.setStrokeColor(INK)
+        canvas.setLineWidth(1)
+        canvas.circle(x, y, 6, stroke=1, fill=1)
+        canvas.setFillColor(INK)
+        canvas.setFont("Helvetica-Bold", 7)
+        canvas.drawCentredString(x, y - 2.4, label)
 
     def draw(self) -> None:
         canvas = self.canv
@@ -215,7 +247,7 @@ class MapFlowable(Flowable):
         canvas.rect(0, 0, self.width, self.height, stroke=1, fill=0)
         if not self._layers:
             return
-        minx, miny, maxx, maxy = unary_union([g for _, g in self._layers]).bounds
+        minx, miny, maxx, maxy = unary_union([g for _, g, _ in self._layers]).bounds
         span_x, span_y = max(maxx - minx, 1.0), max(maxy - miny, 1.0)
         pad = 8 * mm
         scale = min((self.width - 2 * pad) / span_x, (self.height - 2 * pad) / span_y)
@@ -225,8 +257,11 @@ class MapFlowable(Flowable):
         def to_page(x: float, y: float) -> tuple[float, float]:
             return off_x + (x - minx) * scale, off_y + (y - miny) * scale
 
-        for layer, geometry in self._layers:
+        for layer, geometry, properties in self._layers:
             style = LAYER_STYLE[layer]
+            if layer == "observation":
+                self._draw_observation(geometry, properties, to_page)
+                continue
             polygons = getattr(geometry, "geoms", [geometry])
             for polygon in polygons:
                 if polygon.geom_type != "Polygon":
@@ -270,37 +305,45 @@ class MapFlowable(Flowable):
         canvas.drawCentredString(nx, ny - 3.5 * mm, "N")
 
 
-def _legend(layers: list[str]) -> Table:
+def _legend(layers: list[str]) -> list[Table]:
     cells = []
     for layer in layers:
         style = LAYER_STYLE[layer]
         swatch = Table([[""]], colWidths=[4 * mm], rowHeights=[3 * mm])
-        swatch.setStyle(
+        if "fill" in style:
+            swatch_style = [("BACKGROUND", (0, 0), (-1, -1), style["fill"])]
+        elif "stroke" in style:
+            swatch_style = [("BOX", (0, 0), (-1, -1), 1.2, style["stroke"])]
+        else:
+            swatch_style = [("BOX", (0, 0), (-1, -1), 1, style["marker"])]
+        swatch.setStyle(TableStyle(swatch_style))
+        cells.extend([swatch, Paragraph(escape(style["label"]), STYLES["small"])])
+    # Wrap the legend over as many rows as the text width needs.
+    rows: list[list] = [[]]
+    widths_by_row: list[list[float]] = [[]]
+    limit = 170 * mm
+    for index, layer in enumerate(layers):
+        label_width = stringWidth(LAYER_STYLE[layer]["label"], "Helvetica", 8) + 6 * mm
+        if widths_by_row[-1] and sum(widths_by_row[-1]) + 5 * mm + label_width > limit:
+            rows.append([])
+            widths_by_row.append([])
+        rows[-1].extend(cells[2 * index : 2 * index + 2])
+        widths_by_row[-1].extend([5 * mm, label_width])
+    tables = []
+    for row, row_widths in zip(rows, widths_by_row, strict=True):
+        table = Table([row], colWidths=row_widths, hAlign="LEFT")
+        table.setStyle(
             TableStyle(
-                [("BACKGROUND", (0, 0), (-1, -1), style["fill"])]
-                if "fill" in style
-                else [("BOX", (0, 0), (-1, -1), 1.2, style["stroke"])]
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+                ]
             )
         )
-        cells.extend([swatch, Paragraph(escape(style["label"]), STYLES["small"])])
-    widths: list[float] = []
-    for layer in layers:
-        label_width = stringWidth(LAYER_STYLE[layer]["label"], "Helvetica", 8) + 6 * mm
-        widths.extend([5 * mm, label_width])
-    table = Table([cells], colWidths=widths, hAlign="LEFT")
-    table.setStyle(
-        TableStyle(
-            [
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-            ]
-        )
-    )
-    return table
+        tables.append(table)
+    return tables
 
-
-# --- sections --------------------------------------------------------------
 
 def _header(snapshot: dict) -> list:
     job = snapshot["job"]
@@ -332,16 +375,16 @@ def _map_block(features: list[dict]) -> list:
         return []
     width = 170 * mm
     flowable = MapFlowable(features, width, 95 * mm)
-    return [flowable, Spacer(1, 2 * mm), _legend(flowable.layers)]
+    return [flowable, Spacer(1, 2 * mm), *_legend(flowable.layers)]
 
 
-def _coverage(section: dict) -> list:
+def _coverage(section: dict, extra: list[dict]) -> list:
     story: list = [_p("Dekking", "h2")]
     if section.get("covered_m2") is None:
         story.append(_p(section.get("status_text") or "De dekking is niet berekend."))
-        story.extend(_map_block(section["map"]["features"]))
+        story.extend(_map_block(section["map"]["features"] + extra))
         return story
-    story.extend(_map_block(section["map"]["features"]))
+    story.extend(_map_block(section["map"]["features"] + extra))
     story.append(Spacer(1, 3 * mm))
     covered = fmt_ha(section["covered_m2"])
     percent = fmt_percent(section["coverage_percentage"])
@@ -369,7 +412,7 @@ def _coverage(section: dict) -> list:
     return story
 
 
-def _field(section: dict, *, draw_map: bool) -> list:
+def _field(section: dict, *, draw_map: bool, extra: list[dict]) -> list:
     story: list = [_p("Perceel", "h2")]
     boundary = section.get("boundary")
     rows = [
@@ -390,7 +433,7 @@ def _field(section: dict, *, draw_map: bool) -> list:
     story.append(_key_value_table(rows))
     if draw_map and boundary:
         story.append(Spacer(1, 3 * mm))
-        story.extend(_map_block([boundary["feature"]]))
+        story.extend(_map_block([boundary["feature"], *extra]))
     return [KeepTogether(story)]
 
 
@@ -531,6 +574,34 @@ def _application(section: dict) -> list:
     return story
 
 
+def _observations(section: dict) -> list:
+    story: list = [_p("Waarnemingen", "h2")]
+    items = section["items"]
+    if not items:
+        story.append(_p("Bij deze opdracht zijn geen waarnemingen vastgelegd."))
+        return story
+    story.append(_p(section["note"], "small"))
+    story.append(Spacer(1, 1 * mm))
+    rows = [
+        [
+            _value_cell(str(item["number"])),
+            _value_cell(f"{fmt_date(item['local_date'])} {item['local_time']}"),
+            _value_cell(item["category_label"]),
+            _value_cell(item["severity_label"], ""),
+            _value_cell(item["description"]),
+        ]
+        for item in items
+    ]
+    story.append(
+        _grid_table(
+            ["Nr.", "Gezien op", "Soort", "Ernst", "Omschrijving"],
+            rows,
+            [10 * mm, 28 * mm, 24 * mm, 16 * mm, 92 * mm],
+        )
+    )
+    return story
+
+
 def _note(text: str) -> list:
     return [
         _p("Opmerking van de uitvoerder", "h2"),
@@ -592,10 +663,14 @@ def render_report_pdf(snapshot: dict) -> bytes:
 
     coverage = sections.get("coverage", {})
     field = sections.get("field", {})
+    observations = sections.get("observations", {})
+    marks = [i["feature"] for i in observations.get("items", [])] if observations.get("included") else []
     if coverage.get("included"):
-        story.extend(_coverage(coverage))
+        story.extend(_coverage(coverage, marks))
     if field.get("included"):
-        story.extend(_field(field, draw_map=not coverage.get("included")))
+        story.extend(_field(field, draw_map=not coverage.get("included"), extra=marks))
+    if observations.get("included"):
+        story.extend(_observations(observations))
     if sections.get("flights", {}).get("included"):
         story.extend(_flights(sections["flights"]))
     if sections.get("application", {}).get("included"):

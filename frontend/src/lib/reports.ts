@@ -7,6 +7,7 @@ import type { ReportRecordRow, ReportSection, ReportSnapshot } from "@/lib/types
 
 export const REPORT_SECTIONS: { key: ReportSection; label: string; title: string }[] = [
   { key: "coverage", label: "Coverage and map", title: "Dekking" },
+  { key: "observations", label: "Observations (signed only)", title: "Waarnemingen" },
   { key: "field", label: "Parcel", title: "Perceel" },
   { key: "flights", label: "Flights", title: "Vluchten" },
   { key: "application", label: "Treatment record", title: "Registratie gewasbescherming" },

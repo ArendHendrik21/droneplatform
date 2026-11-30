@@ -52,8 +52,15 @@ function asCollection(map: unknown): FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
-function Coverage({ section }: { section: ReportSnapshot["sections"]["coverage"] }) {
-  const map = asCollection(section.map);
+function Coverage({
+  section,
+  marks,
+}: {
+  section: ReportSnapshot["sections"]["coverage"];
+  marks: unknown[];
+}) {
+  const base = asCollection(section.map);
+  const map: FeatureCollection = { type: "FeatureCollection", features: [...base.features, ...(marks as FeatureCollection["features"])] };
   return (
     <>
       <Heading>Dekking</Heading>
@@ -127,6 +134,11 @@ export default async function ReportPreviewPage({
   const field = sections.field;
   const application = sections.application;
   const quality = sections.data_quality;
+  const observationsSection = sections.observations;
+  const marks =
+    observationsSection?.included && observationsSection.items
+      ? observationsSection.items.map((i) => i.feature)
+      : [];
 
   return (
     <div className="max-w-3xl">
@@ -162,7 +174,7 @@ export default async function ReportPreviewPage({
           ]}
         />
 
-        {sections.coverage.included && <Coverage section={sections.coverage} />}
+        {sections.coverage.included && <Coverage section={sections.coverage} marks={marks} />}
 
         {field.included && (
           <>
@@ -186,6 +198,43 @@ export default async function ReportPreviewPage({
               <div className="mt-3">
                 <FlightMap geojson={asCollection({ features: [field.boundary.feature] })} />
               </div>
+            )}
+          </>
+        )}
+
+        {observationsSection?.included && (
+          <>
+            <Heading>Waarnemingen</Heading>
+            {!observationsSection.items || observationsSection.items.length === 0 ? (
+              <p className="text-sm text-ink">Bij deze opdracht zijn geen waarnemingen vastgelegd.</p>
+            ) : (
+              <>
+                <p className="mb-2 text-xs text-muted">{observationsSection.note}</p>
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-rule text-xs text-muted">
+                    <tr>
+                      {["Nr.", "Gezien op", "Soort", "Ernst", "Omschrijving"].map((h) => (
+                        <th key={h} className="px-2 py-1.5 font-normal">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-rule">
+                    {observationsSection.items.map((item) => (
+                      <tr key={item.number}>
+                        <td className="px-2 py-1.5 align-top">{item.number}</td>
+                        <td className="px-2 py-1.5 align-top">
+                          {formatDateNl(item.local_date)} {item.local_time}
+                        </td>
+                        <td className="px-2 py-1.5 align-top">{item.category_label}</td>
+                        <td className="px-2 py-1.5 align-top">{item.severity_label}</td>
+                        <td className="px-2 py-1.5 align-top whitespace-pre-line">{item.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
             )}
           </>
         )}

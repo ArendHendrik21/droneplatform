@@ -167,3 +167,19 @@ describe("buildLayerSpecs", () => {
     expect(routeLayer?.paint).toEqual(LAYER_STYLE.flight_route.line);
   });
 });
+
+describe("observation markers", () => {
+  it("draws a point observation as a circle on top, and an area as a dashed outline", () => {
+    const layers = buildLayerSpecs({
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", properties: { layer: "observation" }, geometry: { type: "Point", coordinates: [5.7, 52.5] } },
+      ],
+    });
+    expect(layers.map((l) => l.type)).toEqual(["fill", "line", "circle"]);
+    expect(layers[2]).toMatchObject({
+      id: "observation-circle",
+      filter: ["all", ["==", ["get", "layer"], "observation"], ["==", ["geometry-type"], "Point"]],
+    });
+  });
+});

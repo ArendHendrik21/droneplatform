@@ -32,13 +32,16 @@ from app.customers.models import Customer
 from app.flights.normalization.models import Flight, FlightType
 from app.jobs.models import Job
 from app.jobs.parcel_coverage import JobParcelCoverageStatus, compute_job_parcel_coverage
+from app.observations.models import SIGNED_FINDINGS, Observation
 from app.organizations.models import Organization
 from app.properties.models import Property
 from app.reports.models import ReportSection
 
-SNAPSHOT_SCHEMA_VERSION = 1
+# 2: adds the observations section (docs/adr/0009-observations.md).
+SNAPSHOT_SCHEMA_VERSION = 2
 
 SECTION_TITLES: dict[str, str] = {
+    ReportSection.OBSERVATIONS.value: "Waarnemingen",
     ReportSection.FLIGHTS.value: "Vluchten",
     ReportSection.FIELD.value: "Perceel",
     ReportSection.COVERAGE.value: "Dekking",
@@ -120,6 +123,17 @@ RECORD_FIELD_LABELS: dict[str, str] = {
     "quantity_applied_value": "Toegepaste hoeveelheid",
     "quantity_applied_unit": "Eenheid hoeveelheid",
 }
+
+OBSERVATION_CATEGORY_LABELS: dict[str, str] = {
+    "crop_condition": "Gewasstand",
+    "damage": "Schade",
+    "weeds": "Onkruid",
+    "water": "Water",
+    "obstacle": "Obstakel",
+    "other": "Overig",
+}
+
+OBSERVATION_SEVERITY_LABELS: dict[str, str] = {"low": "Laag", "medium": "Middel", "high": "Hoog"}
 
 BOUNDARY_SOURCE_LABELS: dict[str, str] = {
     "drawn": "Ingetekend door uitvoerder",
@@ -482,6 +496,52 @@ async def build_snapshot(
             "note": "Afschrift van de registratie (artikel 4 van Uitvoeringsverordening (EU) 2023/564). "
             "Herkomst per waarde: uit vluchtgegevens, berekend, of ingevoerd door de uitvoerder.",
             "records": entries,
+        }
+
+    # --- observations: only signed findings, never proposals or rejected
+    # ones (ARCHITECTURE.md §2.8; TESTING.md §9a) ---
+    if ReportSection.OBSERVATIONS.value in excluded:
+        sections[ReportSection.OBSERVATIONS.value] = {"included": False}
+    else:
+        observations = list(
+            (
+                await session.execute(
+                    select(Observation)
+                    .where(Observation.job_id == job.id, Observation.status.in_(SIGNED_FINDINGS))
+                    .order_by(Observation.observed_at.asc(), Observation.created_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        items = []
+        for number, observation in enumerate(observations, start=1):
+            seen = _local(observation.observed_at, zone)
+            severity = observation.severity.value if observation.severity else None
+            signed = _local(observation.signed_at, zone)
+            items.append(
+                {
+                    "number": number,
+                    "observation_id": str(observation.id),
+                    "local_date": seen.date().isoformat(),
+                    "local_time": seen.strftime("%H:%M"),
+                    "category": observation.category.value,
+                    "category_label": OBSERVATION_CATEGORY_LABELS[observation.category.value],
+                    "severity": severity,
+                    "severity_label": OBSERVATION_SEVERITY_LABELS[severity] if severity else None,
+                    "description": observation.description,
+                    "status": observation.status.value,
+                    "signed_at_local": signed.strftime("%d-%m-%Y %H:%M") if signed else None,
+                    "feature": _feature(
+                        "observation", to_shape(observation.geometry), number=number
+                    ),
+                }
+            )
+        sections[ReportSection.OBSERVATIONS.value] = {
+            "included": True,
+            "note": "Waarnemingen die de uitvoerder heeft vastgesteld en ondertekend. "
+            "Voorstellen die niet zijn beoordeeld, staan er niet in.",
+            "items": items,
         }
 
     excluded_entries = [
