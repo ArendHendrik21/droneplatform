@@ -339,7 +339,7 @@ export interface Organization {
 
 // --- customer reports (docs/adr/0007-customer-report.md) ---
 
-export type ReportSection = "flights" | "field" | "coverage" | "application" | "data_quality";
+export type ReportSection = "observations" | "flights" | "field" | "coverage" | "application" | "data_quality";
 export type CustomerReportStatus = "generating" | "ready" | "failed";
 
 export interface ExcludedSection {
@@ -452,6 +452,20 @@ export interface ReportSnapshot {
       }[];
     };
     data_quality: { included: boolean; items?: { code: string; text: string }[] };
+    // Absent in snapshots made before observations existed (schema version 1).
+    observations?: {
+      included: boolean;
+      note?: string;
+      items?: {
+        number: number;
+        local_date: string;
+        local_time: string;
+        category_label: string;
+        severity_label: string | null;
+        description: string;
+        feature: unknown;
+      }[];
+    };
   };
   excluded_sections: { section: ReportSection; title: string }[];
   operator_note: string | null;
@@ -486,4 +500,31 @@ export interface ReportDelivery {
 
 export interface ReportDeliveryCreated extends ReportDelivery {
   link_url: string | null;
+}
+
+// --- observations (docs/adr/0009-observations.md) ---
+
+export type ObservationCategory = "crop_condition" | "damage" | "weeds" | "water" | "obstacle" | "other";
+export type ObservationSeverity = "low" | "medium" | "high";
+export type ObservationStatus = "proposed" | "accepted" | "amended" | "rejected";
+export type ObservationOrigin = "system_proposed" | "operator_manual" | "derived_from_analysis";
+
+export interface Observation {
+  id: string;
+  property_id: string;
+  job_id: string | null;
+  geometry: { type: string; coordinates: unknown };
+  observed_at: string;
+  category: ObservationCategory;
+  description: string;
+  severity: ObservationSeverity | null;
+  origin: ObservationOrigin;
+  status: ObservationStatus;
+  signed_by_user_id: string | null;
+  signed_at: string | null;
+  review_note: string | null;
+  follow_up_flight_id: string | null;
+  follow_up_application_record_id: string | null;
+  created_at: string;
+  updated_at: string;
 }

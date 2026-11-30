@@ -14,6 +14,7 @@ import type { ReportSnapshot } from "./types";
 describe("reportPayloadFromForm", () => {
   it("excludes every unchecked section with its optional reason, and trims the note", () => {
     const fd = new FormData();
+    fd.set("include_observations", "on");
     fd.set("include_flights", "on");
     fd.set("include_field", "on");
     fd.set("include_application", "on");

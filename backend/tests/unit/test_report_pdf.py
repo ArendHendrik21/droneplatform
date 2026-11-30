@@ -198,6 +198,47 @@ def test_rendering_is_deterministic() -> None:
     assert render_report_pdf(_snapshot()) == render_report_pdf(_snapshot())
 
 
+def test_observations_are_numbered_in_the_table() -> None:
+    snapshot = copy.deepcopy(_snapshot())
+    snapshot["sections"]["observations"] = {
+        "included": True,
+        "note": "Waarnemingen die de uitvoerder heeft vastgesteld en ondertekend.",
+        "items": [
+            {
+                "number": 1,
+                "local_date": "2026-06-14",
+                "local_time": "07:05",
+                "category_label": "Schade",
+                "severity_label": "Middel",
+                "description": "Wildschade langs de sloot",
+                "feature": {
+                    "type": "Feature",
+                    "properties": {"layer": "observation", "number": 1},
+                    "geometry": {"type": "Point", "coordinates": [5.602, 52.501]},
+                },
+            },
+            {
+                "number": 2,
+                "local_date": "2026-06-14",
+                "local_time": "07:20",
+                "category_label": "Water",
+                "severity_label": None,
+                "description": "Plas in de hoek",
+                "feature": {
+                    "type": "Feature",
+                    "properties": {"layer": "observation", "number": 2},
+                    "geometry": mapping(Polygon([(5.604, 52.502), (5.6045, 52.502), (5.6045, 52.5025)])),
+                },
+            },
+        ],
+    }
+    text = _text(render_report_pdf(snapshot))
+    assert "Waarnemingen" in text
+    assert "Wildschade langs de sloot" in text
+    assert "Plas in de hoek" in text
+    assert "Waarneming" in text  # legend entry for the map markers
+
+
 def test_excluded_sections_are_stated_not_silently_dropped() -> None:
     snapshot = copy.deepcopy(_snapshot())
     snapshot["sections"]["coverage"] = {"included": False}

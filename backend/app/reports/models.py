@@ -18,9 +18,9 @@ class CustomerReportStatus(enum.StrEnum):
 class ReportSection(enum.StrEnum):
     """The sections of a customer report (PROJECT_SPEC.md §15) the operator
     may leave out. The job header is always present: a report without it
-    would not say what it is about. Observations are not listed: that
-    domain does not exist yet, so the report has no such section."""
+    would not say what it is about."""
 
+    OBSERVATIONS = "observations"
     FLIGHTS = "flights"
     FIELD = "field"
     COVERAGE = "coverage"

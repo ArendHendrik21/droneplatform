@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Feature } from "geojson";
 import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
@@ -10,6 +11,7 @@ import type {
   Customer,
   CustomerReportSummary,
   Job,
+  Observation,
   Organization,
   ParcelCoverage,
   Property,
@@ -20,6 +22,7 @@ import { updateJob } from "./actions";
 import ApplicationRecordsSection from "./ApplicationRecordsSection";
 import ParcelCoverageSection from "./ParcelCoverageSection";
 import CustomerReportsSection from "./CustomerReportsSection";
+import ObservationsSection from "./ObservationsSection";
 
 export default async function JobDetailPage({
   params,
@@ -46,6 +49,7 @@ export default async function JobDetailPage({
     parcelCoverage,
     organization,
     reports,
+    observations,
   ] = await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
@@ -54,6 +58,7 @@ export default async function JobDetailPage({
       backendFetch<ParcelCoverage>(`/api/v1/jobs/${jobId}/parcel-coverage`),
       backendFetch<Organization>("/api/v1/organization"),
       backendFetch<CustomerReportSummary[]>(`/api/v1/jobs/${jobId}/reports`),
+      backendFetch<Observation[]>(`/api/v1/jobs/${jobId}/observations`),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -65,6 +70,11 @@ export default async function JobDetailPage({
   // that failed outright.
   const enrichmentFiles = flightSources.filter((fs) => fs.source_format === "dji_xlsx");
   const otherFiles = flightSources.filter((fs) => fs.source_format !== "dji_xlsx" && !fs.flight_id);
+
+  const boundaryFeature =
+    ((parcelCoverage.map as { features?: Feature[] } | null)?.features ?? []).find(
+      (f) => f.properties?.layer === "parcel_boundary"
+    ) ?? null;
 
   const facts = [
     job.customer_name,
@@ -228,6 +238,13 @@ export default async function JobDetailPage({
           </ul>
         </section>
       )}
+
+      <ObservationsSection
+        jobId={jobId}
+        propertyId={job.property_id}
+        observations={observations}
+        boundary={boundaryFeature}
+      />
 
       <ApplicationRecordsSection
         jobId={jobId}

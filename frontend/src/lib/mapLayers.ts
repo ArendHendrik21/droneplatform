@@ -1,11 +1,13 @@
 import type { FeatureCollection } from "geojson";
-import type { FillLayerSpecification, LineLayerSpecification } from "maplibre-gl";
+import type { CircleLayerSpecification, FillLayerSpecification, LineLayerSpecification } from "maplibre-gl";
 
 export const SOURCE_ID = "flight-data";
 
 interface LayerStyle {
   fill?: FillLayerSpecification["paint"];
   line?: LineLayerSpecification["paint"];
+  // Points only (an observation seen at a spot).
+  circle?: CircleLayerSpecification["paint"];
 }
 
 export const LAYER_STYLE: Record<string, LayerStyle> = {
@@ -35,9 +37,20 @@ export const LAYER_STYLE: Record<string, LayerStyle> = {
     fill: { "fill-color": "#dc2626", "fill-opacity": 0.45 },
     line: { "line-color": "#991b1b", "line-width": 1 },
   },
+  // Observations (docs/adr/0009-observations.md): a spot or an area.
+  observation: {
+    fill: { "fill-color": "#1d2420", "fill-opacity": 0.08 },
+    line: { "line-color": "#1d2420", "line-width": 1.5, "line-dasharray": [2, 1.5] },
+    circle: {
+      "circle-radius": 6,
+      "circle-color": "#ffffff",
+      "circle-stroke-color": "#1d2420",
+      "circle-stroke-width": 2,
+    },
+  },
 };
 
-export type FlightMapLayer = FillLayerSpecification | LineLayerSpecification;
+export type FlightMapLayer = FillLayerSpecification | LineLayerSpecification | CircleLayerSpecification;
 
 // Builds the MapLibre layer specs for whatever `layer` property values are
 // actually present in the GeoJSON (ARCHITECTURE.md §16: never render a layer
@@ -75,6 +88,15 @@ export function buildLayerSpecs(
         source: SOURCE_ID,
         filter: ["==", ["get", "layer"], layerName],
         paint: style.line,
+      });
+    }
+    if (style.circle) {
+      specs.push({
+        id: `${layerName}-circle`,
+        type: "circle",
+        source: SOURCE_ID,
+        filter: ["all", ["==", ["get", "layer"], layerName], ["==", ["geometry-type"], "Point"]],
+        paint: style.circle,
       });
     }
   }
