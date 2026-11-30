@@ -599,3 +599,32 @@ export interface CommercialSummary {
   quote_skip_reason: string | null;
   missing_billing_details: string[];
 }
+
+// Job completion (PROJECT_SPEC.md §18; docs/adr/0011-job-completion.md).
+export type CompletionCheckState = "done" | "skipped" | "open" | "not_applicable";
+
+export interface CompletionCheck {
+  code: string;
+  label: string;
+  state: CompletionCheckState;
+  text: string;
+}
+
+export interface JobCompletionRecord {
+  id: string;
+  completed_at: string;
+  completed_by_user_id: string | null;
+  note: string | null;
+  open_items: { code: string; text: string }[];
+  reopened_at: string | null;
+  reopened_by_user_id: string | null;
+  reopen_reason: string | null;
+}
+
+export interface JobCompletion {
+  job_id: string;
+  status: "open" | "completed";
+  checks: CompletionCheck[];
+  current: JobCompletionRecord | null;
+  history: JobCompletionRecord[];
+}

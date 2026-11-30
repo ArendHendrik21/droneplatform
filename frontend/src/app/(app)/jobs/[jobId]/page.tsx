@@ -11,6 +11,7 @@ import type {
   Customer,
   CustomerReportSummary,
   CommercialSummary,
+  JobCompletion,
   Job,
   Observation,
   Organization,
@@ -25,6 +26,7 @@ import ParcelCoverageSection from "./ParcelCoverageSection";
 import CustomerReportsSection from "./CustomerReportsSection";
 import ObservationsSection from "./ObservationsSection";
 import CommercialSection from "./CommercialSection";
+import CompletionSection from "./CompletionSection";
 
 export default async function JobDetailPage({
   params,
@@ -53,6 +55,7 @@ export default async function JobDetailPage({
     reports,
     observations,
     commercial,
+    completion,
   ] = await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
@@ -63,6 +66,7 @@ export default async function JobDetailPage({
       backendFetch<CustomerReportSummary[]>(`/api/v1/jobs/${jobId}/reports`),
       backendFetch<Observation[]>(`/api/v1/jobs/${jobId}/observations`),
       backendFetch<CommercialSummary>(`/api/v1/jobs/${jobId}/commercial`),
+      backendFetch<JobCompletion>(`/api/v1/jobs/${jobId}/completion`),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -290,6 +294,8 @@ export default async function JobDetailPage({
           </ul>
         </section>
       )}
+
+      <CompletionSection jobId={jobId} completion={completion} />
     </div>
   );
 }
