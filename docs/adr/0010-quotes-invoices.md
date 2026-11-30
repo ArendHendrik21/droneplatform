@@ -85,3 +85,23 @@ answerable from data later.
 
 - The job page shows, for the first time, what was agreed, done and billed.
 - An issued invoice is as fixed as a delivered report.
+
+## Addendum (alembic 0019): credit invoices
+
+An issued invoice is corrected by a credit invoice, not by changing or
+cancelling it.
+
+- `POST /invoices/{id}/credit` makes a draft credit invoice with the lines of
+  the original (a full credit). The operator removes or lowers lines for a
+  partial credit. One draft credit per invoice at a time.
+- A credit invoice is a row in `invoices` with `credits_invoice_id` set. Its
+  lines are written as on the original; its totals are stored negative, and
+  its area counts negative in the comparison, so sums over a job's issued
+  invoices are the net amount and area. A check constraint keeps the sign
+  right; the reference is frozen with the rest once issued.
+- It takes the next number in the same F- series. Issuing refuses a credit
+  larger than what is left to credit on the original.
+- The PDF is titled "Creditfactuur", names the invoice it corrects and shows
+  negative amounts, without a payment instruction.
+- A job whose invoices are fully credited shows "Fully credited, no invoice
+  remains" as an open point at completion (ADR 0011).

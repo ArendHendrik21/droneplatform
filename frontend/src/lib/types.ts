@@ -17,6 +17,8 @@ export interface Job {
   planned_date: string | null;
   notes: string | null;
   service_requested: string | null;
+  // Decides which compliance rules apply (docs/adr/0013-compliance-checklist.md).
+  work_type?: WorkType | null;
   created_at: string;
 }
 
@@ -47,6 +49,8 @@ export interface Property {
   name: string;
   // Annex A item 4 (EU 2023/564), inherited by new Application records.
   parcel_reference: string | null;
+  // ISO 3166-1/-2 code of where the land is ("IT", "IT-52").
+  location_code?: string | null;
   current_boundary: PropertyBoundarySummary | null;
 }
 
@@ -350,6 +354,8 @@ export interface Organization {
   vat_number?: string | null;
   iban?: string | null;
   payment_term_days?: number;
+  // Country of UAS operator registration (Reg. 2019/947 art. 14).
+  uas_registration_country?: string | null;
 }
 
 // --- customer reports (docs/adr/0007-customer-report.md) ---
@@ -580,6 +586,10 @@ export interface CommercialDocument {
   decided_at: string | null;
   paid_at: string | null;
   created_at: string;
+  // A credit invoice: the invoice it corrects. An invoice: how much has been credited.
+  credits_invoice_id: string | null;
+  credits_invoice_number: string | null;
+  credited_cents: number;
 }
 
 export interface AreaLeg {
@@ -598,4 +608,123 @@ export interface CommercialSummary {
   quote_skipped: boolean;
   quote_skip_reason: string | null;
   missing_billing_details: string[];
+}
+
+// Job completion (PROJECT_SPEC.md §18; docs/adr/0011-job-completion.md).
+export type CompletionCheckState = "done" | "skipped" | "open" | "not_applicable";
+
+export interface CompletionCheck {
+  code: string;
+  label: string;
+  state: CompletionCheckState;
+  text: string;
+}
+
+export interface JobCompletionRecord {
+  id: string;
+  completed_at: string;
+  completed_by_user_id: string | null;
+  note: string | null;
+  open_items: { code: string; text: string }[];
+  reopened_at: string | null;
+  reopened_by_user_id: string | null;
+  reopen_reason: string | null;
+}
+
+export interface JobCompletion {
+  job_id: string;
+  status: "open" | "completed";
+  checks: CompletionCheck[];
+  current: JobCompletionRecord | null;
+  history: JobCompletionRecord[];
+}
+
+// Documents (PROJECT_SPEC.md §16; docs/adr/0012-documents.md).
+export type DocumentKind =
+  | "authorization"
+  | "operator_registration"
+  | "certificate"
+  | "insurance"
+  | "notification"
+  | "subsidy"
+  | "product_label"
+  | "customer_provided"
+  | "other";
+
+export interface StoredDocument {
+  id: string;
+  scope: "organization" | "customer" | "job";
+  customer_id: string | null;
+  job_id: string | null;
+  kind: DocumentKind;
+  title: string;
+  reference: string | null;
+  issued_by: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  notes: string | null;
+  original_filename: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256_checksum: string;
+  uploaded_by_user_id: string | null;
+  created_at: string;
+  supersedes_id: string | null;
+  superseded_by_id: string | null;
+  withdrawn_at: string | null;
+  withdrawn_reason: string | null;
+  is_current: boolean;
+}
+
+// Compliance checklist (docs/adr/0013-compliance-checklist.md).
+export type WorkType = "reconnaissance" | "spreading" | "spraying_ppp" | "spraying_other";
+export type ComplianceItemState = "open" | "verified" | "not_applicable" | "source_changed";
+
+export interface EvidenceDocument {
+  id: string;
+  title: string;
+  kind: DocumentKind;
+  valid_until: string | null;
+  is_current: boolean;
+}
+
+export interface ComplianceStatement {
+  outcome: "verified" | "not_applicable" | "reopened";
+  note: string | null;
+  document: EvidenceDocument | null;
+  created_at: string;
+  verified_by_user_id: string | null;
+  rule_changed_since: boolean;
+}
+
+export interface ComplianceItem {
+  rule_id: string;
+  jurisdiction: string;
+  track: string;
+  title: string;
+  requires: string;
+  source: string;
+  source_url: string;
+  rule_status: "in_force" | "awaiting_implementation";
+  last_checked: string;
+  certainty: string;
+  note: string | null;
+  evidence_kinds: DocumentKind[];
+  state: ComplianceItemState;
+  statement: ComplianceStatement | null;
+  candidate_documents: EvidenceDocument[];
+}
+
+export interface ComplianceChecklist {
+  job_id: string;
+  location_code: string | null;
+  location_label: string | null;
+  work_type: WorkType | null;
+  registration_country: string | null;
+  missing: string[];
+  country_covered: boolean;
+  open_count: number;
+  items: ComplianceItem[];
+  locations: Record<string, string>;
+  work_types: WorkType[];
 }

@@ -130,16 +130,17 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   consumer aircraft but no Agras models, so reading flights directly from an
   Agras controller is not an option today; the routes are file export (as
   now) or DJI SmartFarm. Recheck when DJI publishes Agras support.
-- **Credit invoices** - an issued invoice is corrected with a new invoice
-  today; a proper credit invoice (negative lines, reference to the
-  original) is needed before real use (docs/adr/0010-quotes-invoices.md).
-- **Job completion** (PROJECT_SPEC.md §18) - the quoted/executed/invoiced
-  comparison now exists and is the main input; the completion state itself
-  is still to build.
+- ~~**Credit invoices**~~ - done (docs/adr/0010-quotes-invoices.md, addendum).
+- ~~**Job completion** (PROJECT_SPEC.md §18)~~ - done (docs/adr/0011-job-completion.md).
+  Documents (ADR 0012) and the compliance checklist (ADR 0013) are part of
+  the completion list.
+- **Documents** (PROJECT_SPEC.md §16) - uploaded documents done
+  (docs/adr/0012-documents.md). Still open: one list with generated
+  documents (quote/invoice/report PDFs), reminders before expiry, virus
+  scanning of uploads.
 - **Eerste upload als eerste minuut** - na de eerste vluchtlogs één scherm
   dat het verloop laat zien met echte getallen: vluchten gelezen, percelen
   gevonden, wat ontbreekt (bijv. "1 perceel zonder registratie"), en wat de
   operator nu kan doen. Zonder decoratie; aanleiding: onboarding-voorbeeld
-  (Settle) waarin de voortgang zelf de uitleg is. Na opdracht afronden
-  (PROJECT_SPEC.md §18).
+  (Settle) waarin de voortgang zelf de uitleg is.
 

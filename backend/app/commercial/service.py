@@ -94,13 +94,25 @@ def parties_snapshot(
     }
 
 
+def sign(document: Quote | Invoice) -> int:
+    """-1 for a credit invoice: its lines are written as on the invoice it
+    corrects, its totals and area count negative."""
+    return -1 if isinstance(document, Invoice) and document.is_credit else 1
+
+
 def apply_lines(document: Quote | Invoice, raw_lines: list[dict]) -> None:
     lines = parse_lines(raw_lines)
     document.lines = [line.as_json() for line in lines]
     result = totals(lines)
-    document.subtotal_cents = result.subtotal_cents
-    document.vat_cents = result.vat_cents
-    document.total_cents = result.total_cents
+    factor = sign(document)
+    document.subtotal_cents = factor * result.subtotal_cents
+    document.vat_cents = factor * result.vat_cents
+    document.total_cents = factor * result.total_cents
+
+
+def signed_area_m2(document: Quote | Invoice) -> Decimal | None:
+    area = area_m2(parse_lines(document.lines))
+    return None if area is None else sign(document) * area
 
 
 # --- the three-way comparison (PROJECT_SPEC.md §18) -------------------------
@@ -162,7 +174,7 @@ async def compare(session: AsyncSession, job: Job) -> Comparison:
         .all()
     )
     invoiced = AreaLeg(None, "none", [])
-    areas = [a for a in (area_m2(parse_lines(i.lines)) for i in invoices) if a is not None]
+    areas = [a for a in (signed_area_m2(i) for i in invoices) if a is not None]
     if areas:
         invoiced = AreaLeg(sum(areas, Decimal(0)), "issued_invoices", [str(i.id) for i in invoices])
 

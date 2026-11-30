@@ -35,6 +35,7 @@ def _to_response(property_: Property, boundary) -> PropertyResponse:
         id=property_.id,
         name=property_.name,
         parcel_reference=property_.parcel_reference,
+        location_code=property_.location_code,
         current_boundary=(
             PropertyBoundarySummary.model_validate(boundary) if boundary is not None else None
         ),

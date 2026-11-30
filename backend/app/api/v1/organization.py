@@ -48,6 +48,7 @@ class OrganizationResponse(BaseModel):
     vat_number: str | None = None
     iban: str | None = None
     payment_term_days: int = 14
+    uas_registration_country: str | None = None
 
 
 class OrganizationUpdateRequest(BaseModel):
@@ -61,6 +62,7 @@ class OrganizationUpdateRequest(BaseModel):
     vat_number: str | None = Field(default=None, max_length=20)
     iban: str | None = Field(default=None, max_length=34)
     payment_term_days: int | None = Field(default=None, ge=0, le=120)
+    uas_registration_country: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
 
 
 async def _current(session: AsyncSession, context: RequestContext) -> Organization:
@@ -77,6 +79,7 @@ def _response(organization: Organization, context: RequestContext) -> Organizati
         time_zone=organization.time_zone,
         can_edit_settings=context.role in _SETTINGS_ROLES,
         **{field: getattr(organization, field) for field in BILLING_FIELDS},
+        uas_registration_country=organization.uas_registration_country,
     )
 
 
@@ -149,4 +152,19 @@ async def update_organization(
             entity_id=organization.id,
             detail={"fields": sorted(billing)},
         )
+    if "uas_registration_country" in changes:
+        value = (changes["uas_registration_country"] or "").upper() or None
+        previous = organization.uas_registration_country
+        if value != previous:
+            organization.uas_registration_country = value
+            await session.flush()
+            await record_audit_event(
+                session,
+                organization_id=context.organization_id,
+                actor_user_id=context.user_id,
+                event_type="organization.uas_registration_country_changed",
+                entity_type="organization",
+                entity_id=organization.id,
+                detail={"from": previous, "to": value},
+            )
     return _response(organization, context)

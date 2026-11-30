@@ -28,6 +28,9 @@ class Property(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base
     # inherited by new Application records (alembic 0012). Free text: the
     # identifier format differs per Member State.
     parcel_reference: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Where the land is, as ISO 3166-1/-2 ("IT", "IT-52"): decides which
+    # compliance rules apply (alembic 0021; docs/adr/0013).
+    location_code: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
 
 class PropertyBoundarySource(enum.StrEnum):

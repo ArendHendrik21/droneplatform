@@ -14,6 +14,7 @@ class PropertyCreateRequest(BaseModel):
 class PropertyUpdateRequest(BaseModel):
     name: str | None = None
     parcel_reference: str | None = Field(default=None, max_length=200)
+    location_code: str | None = Field(default=None, pattern=r"^[A-Z]{2}(-[A-Z0-9]{1,3})?$")
 
     @field_validator("parcel_reference")
     @classmethod
@@ -43,6 +44,7 @@ class PropertyResponse(BaseModel):
     id: uuid.UUID
     name: str
     parcel_reference: str | None = None
+    location_code: str | None = None
     current_boundary: PropertyBoundarySummary | None = None
 
 

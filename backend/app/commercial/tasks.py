@@ -18,7 +18,8 @@ from app.worker import celery_app
 logger = structlog.get_logger(__name__)
 
 
-def document_payload(kind: DocumentKind, document: Quote | Invoice) -> dict:
+def document_payload(kind: DocumentKind, document: Quote | Invoice, credited: Invoice | None = None) -> dict:
+    """`credited`: for a credit invoice, the invoice it corrects."""
     return {
         "kind": kind.value,
         "number": document.number,
@@ -29,6 +30,8 @@ def document_payload(kind: DocumentKind, document: Quote | Invoice) -> dict:
         "lines": document.lines,
         "notes": document.notes,
         "terms": getattr(document, "terms", None),
+        "credits_number": credited.number if credited is not None else None,
+        "credits_issue_date": credited.issue_date.isoformat() if credited is not None else None,
     }
 
 
@@ -42,7 +45,10 @@ async def _run_document_render(
             raise ValueError(f"{kind.value} {document_id} not found or not numbered")
         if document.pdf_storage_key is not None:
             return
-        payload = document_payload(kind, document)
+        credited = None
+        if isinstance(document, Invoice) and document.is_credit:
+            credited = await session.get(Invoice, document.credits_invoice_id)
+        payload = document_payload(kind, document, credited)
     pdf = render_document_pdf(payload)
     storage = StorageService()
     key = storage.generate_storage_key(
