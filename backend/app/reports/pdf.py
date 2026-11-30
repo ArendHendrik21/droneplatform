@@ -53,7 +53,10 @@ LAYER_STYLE: dict[str, dict] = {
     "sprayed_outside": {"fill": colors.HexColor("#B07AA1"), "label": "Behandeld buiten perceel"},
     "parcel_boundary": {"stroke": INK, "label": "Perceelgrens"},
 }
-LAYER_ORDER = ("parcel_uncovered", "parcel_covered", "sprayed_outside", "parcel_boundary")
+# Gaps are drawn over the covered area, true to scale: a strip wide enough to
+# print is visible; seams narrower than a printed line are not drawn wider
+# than they are (the figures below the map count every square metre).
+LAYER_ORDER = ("parcel_covered", "parcel_uncovered", "sprayed_outside", "parcel_boundary")
 
 _base = getSampleStyleSheet()
 STYLES = {
