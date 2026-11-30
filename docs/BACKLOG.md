@@ -141,5 +141,5 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   docs/research/compliance-italie-toscane-eu.md, met een voorstel voor de
   opbouw (register als data, checks per opdracht die de operator verifieert,
   nooit "toegestaan"). Eerst de documentenmodule (§16), want bewijs is een
-  document. Open vragen staan in §8 van dat document.
+  document. Open vragen voor de eerste operator staan in bijlage A.
 

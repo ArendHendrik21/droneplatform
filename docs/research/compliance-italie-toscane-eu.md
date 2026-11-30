@@ -1,4 +1,4 @@
-# Compliance — EU-kader, Italië/Toscane, en een Oostenrijkse operator
+# Compliance — bronnenregister (EU, Italië, Toscane, Zuid-Tirol)
 
 Bronnenregister voor de compliance-laag (PROJECT_SPEC.md §6, §7). Vastgelegd
 op 30 november 2026 op basis van openbaar onderzoek. Doel: per regel weten
@@ -12,11 +12,9 @@ Per uitspraak staat erbij hoe hard hij is:
 **[open]** = niet gevonden of tegenstrijdig; moet bij de bevoegde instantie
 worden nagevraagd.
 
-Casus: operator met Oostenrijkse nationaliteit, huis in Toscane, opereert
-vooral in Toscane. Volgens Arjen (30-11-2026, nog niet bevestigd door de
-operator): waarschijnlijk in Italië geregistreerd, heeft een subsidie
-gekregen, en werkt samen met iemand uit Zuid-Tirol. Het product moet
-uiteindelijk EU-breed werken.
+Het platform is voor alle operators in de EU. Dit register begint met het
+EU-kader en Italië, omdat de eerste operator daar werkt (bijlage A); andere
+landen en regio's komen erbij als nieuwe rijen, niet als nieuwe code (§6).
 
 ---
 
@@ -31,11 +29,11 @@ uiteindelijk EU-breed werken.
    Spuiten met gewasbeschermingsmiddelen is dus nog niet mogelijk. [bewezen]
 3. **Italië, luchtvaart:** sinds 14 augustus 2026 is er een vereenvoudigde
    route voor grote landbouwdrones (AltMoC IT-UAS-2026-002). [bewezen]
-4. **Oostenrijkse operator:** de registratie hoort in het land van
-   woonplaats (natuurlijk persoon) of hoofdvestiging (rechtspersoon). Wie in
-   Oostenrijk geregistreerd is, vraagt de vergunning in Oostenrijk aan en
-   meldt de operatie daarna bij ENAC aan. [bewezen] Of de Italiaanse
-   vereenvoudigde route dan ook geldt, is [open].
+4. **Vliegen in een ander land dan waar je geregistreerd bent:** registratie
+   hoort in het land van woonplaats (persoon) of hoofdvestiging (bedrijf).
+   Voor een operatie elders vraag je eerst een vergunning in je
+   registratieland en meld je de operatie daarna aan in het land van
+   operatie, dat lokale voorwaarden kan toevoegen. [bewezen]
 5. **Registratieplicht (2023/564):** geldt nu al voor elk professioneel
    gebruik van gewasbeschermingsmiddelen; in Italië is het elektronisch
    bijhouden verplicht vanaf 1 januari 2027. [bewezen] Dit is wat het platform
@@ -112,7 +110,62 @@ per drone volledig af van nationale uitzonderingen. [afgeleid]
 | Eigen toepassingsregels | De provincie heeft een eigen gewasbeschermingswet; de provinciale regering regelt de toepassing van middelen bij eigen besluiten. Wat dat voor drones betekent zodra het decreet er is, is onbekend. | [bewezen] voor de bevoegdheid (landtag-bz.org); [open] voor de inhoud |
 | Bevoegde dienst | De SCIA zou daar naar de provinciale dienst gaan, niet naar een regionale. | [afgeleid] |
 
-## 6. De operator zelf (Oostenrijk ↔ Italië)
+## 6. Wat per operator en per opdracht bepaalt welke regels gelden
+
+Het platform is voor alle operators, niet voor één. Welke regels van
+toepassing zijn, volgt uit een paar gegevens die per organisatie en per
+opdracht worden vastgelegd, niet uit een vaste casus:
+
+| Gegeven | Waar | Waarom het uitmaakt |
+|---|---|---|
+| Land van registratie als UAS-operator (prefix van het operatornummer, bijv. ITA, AUT) | Organisatie | Bepaalt de luchtvaartautoriteit en of een vlucht in een ander land een art. 13-aanvraag vraagt (§2). [bewezen] |
+| Land en regio/provincie van de opdracht | Opdracht (uit het perceel) | Bepaalt de gewasbeschermingsregels en de bevoegde dienst; Italië werkt per regio, met autonome provincies zoals Bozen (§3, §5, §5b). [bewezen] |
+| Soort werk: verkennen, strooien, spuiten | Opdracht (vluchttype + dienst) | Verkennen kan in open of specific; iets loslaten is altijd specific; spuiten met middelen valt daarnaast onder het gewasbeschermingsspoor (§1–§4). [bewezen] |
+| Middel en etiket | Toepassingsregistratie | Toelating en etiket bepalen of drone-toepassing is toegestaan (§1). [bewezen] |
+| Certificaten (vliegbevoegdheid, gebruikerscertificaat) en hun land van afgifte | Organisatie / leden | Erkenning tussen landen is niet vanzelfsprekend (§1, §3). [open per land] |
+| Vergunningen, verklaringen, SCIA's, subsidieverplichtingen | Documenten (PROJECT_SPEC §16) | Bewijs bij de checks. [afgeleid] |
+| Wie is operator en wie is professioneel gebruiker bij samenwerking | Opdracht | Kan verschillende partijen zijn; bepaalt wie welk certificaat nodig heeft. [afgeleid] |
+
+Met deze gegevens worden de checks per opdracht afgeleid (§7). Een nieuwe
+regio of een nieuw land is dan nieuwe inhoud in het bronnenregister, geen
+nieuwe code.
+
+## 7. Wat dit betekent voor de compliance-laag
+
+Afgeleid ontwerp, nog niet gebouwd:
+
+1. **Bronnenregister** (data, niet code): per regel jurisdictie (EU / IT /
+   IT-52 Toscane / AT), spoor (luchtvaart / gewasbescherming / registratie),
+   referentie, ingangsdatum, status (voorstel / van kracht / wacht op
+   uitvoering / vervallen), bron-URL, datum laatst gecontroleerd. Dit
+   document is de eerste inhoud.
+2. **Checks per opdracht**, afgeleid uit het register en de opdracht (land,
+   regio, soort werk: verkennen / strooien / spuiten, middel). Elke check is
+   *te verifiëren door de operator*, met optioneel een document als bewijs
+   (vergunning, SCIA, patentino). Het platform vinkt niets zelf af.
+3. **Statussen die nooit "toegestaan" zeggen:** "bron vereist X",
+   "geverifieerd door operator op <datum> met <document>", "geen bron
+   beschikbaar", "regel wacht op uitvoering".
+4. **Signalen bij wijziging:** als een bron van status verandert (decreet
+   verschijnt, art. 9a aangenomen), worden opdrachten die erop leunen
+   gemarkeerd.
+5. **Afronding (ADR 0011):** de open checks komen als punten in de
+   afrondingslijst.
+
+Benodigd vóór bouw: de documentenmodule (PROJECT_SPEC §16), omdat bewijs
+een document is.
+
+Volgende controle van dit register: bij elk van de bovenstaande gebeurtenissen,
+en uiterlijk 1 maart 2027.
+
+---
+
+## Bijlage A: casus Toscane (eerste operator), vragen voor januari 2027
+
+Eén echte operator om het model aan te toetsen. Wat hieronder staat, is
+specifiek voor hem en hoort niet in het generieke model.
+
+### Situatie
 
 Dit zijn geen conclusies maar vragen die de operator zelf moet beantwoorden:
 
@@ -144,32 +197,7 @@ Dit zijn geen conclusies maar vragen die de operator zelf moet beantwoorden:
 
 ---
 
-## 7. Wat dit betekent voor de compliance-laag
-
-Afgeleid ontwerp, nog niet gebouwd:
-
-1. **Bronnenregister** (data, niet code): per regel jurisdictie (EU / IT /
-   IT-52 Toscane / AT), spoor (luchtvaart / gewasbescherming / registratie),
-   referentie, ingangsdatum, status (voorstel / van kracht / wacht op
-   uitvoering / vervallen), bron-URL, datum laatst gecontroleerd. Dit
-   document is de eerste inhoud.
-2. **Checks per opdracht**, afgeleid uit het register en de opdracht (land,
-   regio, soort werk: verkennen / strooien / spuiten, middel). Elke check is
-   *te verifiëren door de operator*, met optioneel een document als bewijs
-   (vergunning, SCIA, patentino). Het platform vinkt niets zelf af.
-3. **Statussen die nooit "toegestaan" zeggen:** "bron vereist X",
-   "geverifieerd door operator op <datum> met <document>", "geen bron
-   beschikbaar", "regel wacht op uitvoering".
-4. **Signalen bij wijziging:** als een bron van status verandert (decreet
-   verschijnt, art. 9a aangenomen), worden opdrachten die erop leunen
-   gemarkeerd.
-5. **Afronding (ADR 0011):** de open checks komen als punten in de
-   afrondingslijst.
-
-Benodigd vóór bouw: de documentenmodule (PROJECT_SPEC §16), omdat bewijs
-een document is.
-
-## 8. Open vragen om na te vragen
+### Vragen (aan de operator en de instanties)
 
 - Operator: in welk land geregistreerd (operatornummer begint met de
   landcode, bijv. ITA of AUT), welke subsidieregeling, en hoe de
@@ -185,6 +213,3 @@ een document is.
 - Tekst van de wijziging van 4 november 2026 (start van de drie jaar).
 - Wanneer verschijnt het uitvoeringsdecreet, en wat staat erin?
 - Uitkomst van de Parlementsstemming over Omnibus X (januari 2027).
-
-Volgende controle van dit register: bij elk van de bovenstaande gebeurtenissen,
-en uiterlijk 1 maart 2027.
