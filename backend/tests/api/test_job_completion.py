@@ -36,7 +36,8 @@ async def test_empty_job_shows_what_is_open_and_completes_only_with_those_points
     assert states["report"] == ("open", "No customer report")
     assert states["quote"][0] == "open"
     assert states["invoice"] == ("open", "No invoice")
-    open_codes = {"flights", "report", "quote", "invoice"}
+    assert states["compliance"][0] == "open"  # no location, work type or registration country
+    open_codes = {"flights", "report", "quote", "invoice", "compliance"}
 
     # Accepting nothing, or the wrong points, is refused and shows what is open.
     refused = await api_client.post(f"/api/v1/jobs/{job_id}/complete", json={}, headers=headers)
@@ -55,14 +56,22 @@ async def test_empty_job_shows_what_is_open_and_completes_only_with_those_points
 
     done = await api_client.post(
         f"/api/v1/jobs/{job_id}/complete",
-        json={"acknowledged": ["flights", "report", "invoice"], "note": "Klus geannuleerd door regen"},
+        json={
+            "acknowledged": ["compliance", "flights", "invoice", "report"],
+            "note": "Klus geannuleerd door regen",
+        },
         headers=headers,
     )
     assert done.status_code == 200
     body = done.json()
     assert body["status"] == "completed"
     assert body["current"]["note"] == "Klus geannuleerd door regen"
-    assert {i["code"] for i in body["current"]["open_items"]} == {"flights", "report", "invoice"}
+    assert {i["code"] for i in body["current"]["open_items"]} == {
+        "flights",
+        "report",
+        "invoice",
+        "compliance",
+    }
     job = (await api_client.get(f"/api/v1/jobs/{job_id}", headers=headers)).json()
     assert job["status"] == "completed"
     again = await api_client.post(
@@ -135,7 +144,7 @@ async def test_completion_history_cannot_be_rewritten_or_deleted(
     body = (
         await api_client.post(
             f"/api/v1/jobs/{job_id}/complete",
-            json={"acknowledged": ["flights", "report", "invoice"]},
+            json={"acknowledged": ["compliance", "flights", "invoice", "report"]},
             headers=headers,
         )
     ).json()

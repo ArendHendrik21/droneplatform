@@ -6,6 +6,7 @@ from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.compliance.rules import WorkType
 from app.shared.models import Base, OrganizationOwnedMixin, TimestampMixin, UUIDPrimaryKeyMixin, pg_enum
 
 
@@ -51,6 +52,8 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base):
 
     # A job without a quote is an explicit, recorded choice (PROJECT_SPEC.md
     # §8, §23; alembic 0017).
+    # What the work is: decides which compliance rules apply (alembic 0021).
+    work_type: Mapped[WorkType | None] = mapped_column(pg_enum(WorkType, name="job_work_type"), nullable=True)
     quote_skipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     quote_skip_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 

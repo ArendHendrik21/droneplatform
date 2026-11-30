@@ -64,3 +64,22 @@ export async function updateBillingDetails(_previous: SettingsState, formData: F
   revalidatePath("/settings");
   return { error: null, saved: true };
 }
+
+export async function updateUasRegistration(_previous: SettingsState, formData: FormData): Promise<SettingsState> {
+  const country = String(formData.get("uas_registration_country") ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(country)) return { error: "Enter a two-letter country code, e.g. IT or AT", saved: false };
+  try {
+    await backendFetch("/api/v1/organization", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uas_registration_country: country }),
+    });
+  } catch (error) {
+    if (error instanceof BackendError && error.status === 403) {
+      return { error: "Only an owner or administrator can change this setting", saved: false };
+    }
+    throw error;
+  }
+  revalidatePath("/settings");
+  return { error: null, saved: true };
+}

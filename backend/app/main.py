@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from app.api.v1.application_records import router as application_records_router
 from app.api.v1.commercial import router as commercial_router
+from app.api.v1.compliance import router as compliance_router
 from app.api.v1.customers import router as customers_router
 from app.api.v1.documents import router as documents_router
 from app.api.v1.flights import router as flights_router
@@ -112,3 +113,4 @@ app.include_router(observations_router, prefix="/api/v1")
 app.include_router(commercial_router, prefix="/api/v1")
 app.include_router(job_completion_router, prefix="/api/v1")
 app.include_router(documents_router, prefix="/api/v1")
+app.include_router(compliance_router, prefix="/api/v1")

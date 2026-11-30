@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from app.compliance.rules import WorkType
 from app.flights.normalization.models import FlightType
 from app.flights.schemas import FlightSourceSummary
 from app.jobs.models import JobStatus
@@ -28,6 +29,7 @@ class JobUpdateRequest(BaseModel):
     planned_date: date | None = None
     notes: str | None = None
     service_requested: str | None = None
+    work_type: WorkType | None = None
 
 
 class JobResponse(BaseModel):
@@ -46,6 +48,7 @@ class JobResponse(BaseModel):
     planned_date: date | None
     notes: str | None
     service_requested: str | None
+    work_type: WorkType | None = None
     created_at: datetime
 
 

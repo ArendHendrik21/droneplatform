@@ -13,6 +13,7 @@ avoids depending on import order across unrelated features.
 from app.application_records.models import ApplicationRecord  # noqa: F401
 from app.audit.models import AuditLogEntry  # noqa: F401
 from app.commercial.models import DocumentCounter, Invoice, Quote  # noqa: F401
+from app.compliance.models import ComplianceVerification  # noqa: F401
 from app.customers.models import Customer  # noqa: F401
 from app.documents.models import Document  # noqa: F401
 from app.flights.ingestion.models import FlightSourceFile  # noqa: F401
