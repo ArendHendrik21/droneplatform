@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
-import type { Customer } from "@/lib/types";
+import { CUSTOMER_KINDS } from "@/lib/documents";
+import type { Customer, StoredDocument } from "@/lib/types";
+import DocumentsSection from "../../documents/DocumentsSection";
 import { updateCustomer } from "./actions";
 
 export default async function CustomerDetailPage({
@@ -22,6 +24,8 @@ export default async function CustomerDetailPage({
   }
 
   const boundUpdate = updateCustomer.bind(null, customerId);
+  const documents = await backendFetch<StoredDocument[]>(`/api/v1/documents?customer_id=${customerId}`);
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <div className="page">
@@ -81,6 +85,14 @@ export default async function CustomerDetailPage({
           </button>
         </form>
       </section>
+
+      <DocumentsSection
+        title="Documents"
+        documents={documents}
+        target={{ customerId, path: `/customers/${customerId}` }}
+        kinds={CUSTOMER_KINDS}
+        today={today}
+      />
     </div>
   );
 }

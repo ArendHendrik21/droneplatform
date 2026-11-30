@@ -1,10 +1,16 @@
 import { backendFetch } from "@/lib/backend";
-import type { Organization } from "@/lib/types";
+import { ORGANIZATION_KINDS } from "@/lib/documents";
+import type { Organization, StoredDocument } from "@/lib/types";
+import DocumentsSection from "../documents/DocumentsSection";
 import TimeZoneForm from "./TimeZoneForm";
 import BillingForm from "./BillingForm";
 
 export default async function SettingsPage() {
-  const organization = await backendFetch<Organization>("/api/v1/organization");
+  const [organization, documents] = await Promise.all([
+    backendFetch<Organization>("/api/v1/organization"),
+    backendFetch<StoredDocument[]>("/api/v1/documents?scope=organization"),
+  ]);
+  const today = new Date().toISOString().slice(0, 10);
   return (
     <div className="page">
       <h1 className="page-title">Settings · {organization.name}</h1>
@@ -41,6 +47,15 @@ export default async function SettingsPage() {
           <p className="meta mt-3">Only an owner or administrator can change these.</p>
         )}
       </section>
+
+      <DocumentsSection
+        title="Permits, certificates and insurance"
+        intro="Operator registration, authorizations, pilot and user certificates, insurance and subsidy decisions. Completing a job shows any that were not valid on its flight days."
+        documents={documents}
+        target={{ path: "/settings" }}
+        kinds={ORGANIZATION_KINDS}
+        today={today}
+      />
     </div>
   );
 }

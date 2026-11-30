@@ -632,3 +632,40 @@ export interface JobCompletion {
   current: JobCompletionRecord | null;
   history: JobCompletionRecord[];
 }
+
+// Documents (PROJECT_SPEC.md §16; docs/adr/0012-documents.md).
+export type DocumentKind =
+  | "authorization"
+  | "operator_registration"
+  | "certificate"
+  | "insurance"
+  | "notification"
+  | "subsidy"
+  | "product_label"
+  | "customer_provided"
+  | "other";
+
+export interface StoredDocument {
+  id: string;
+  scope: "organization" | "customer" | "job";
+  customer_id: string | null;
+  job_id: string | null;
+  kind: DocumentKind;
+  title: string;
+  reference: string | null;
+  issued_by: string | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  notes: string | null;
+  original_filename: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256_checksum: string;
+  uploaded_by_user_id: string | null;
+  created_at: string;
+  supersedes_id: string | null;
+  superseded_by_id: string | null;
+  withdrawn_at: string | null;
+  withdrawn_reason: string | null;
+  is_current: boolean;
+}

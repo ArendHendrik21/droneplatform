@@ -12,6 +12,7 @@ import type {
   CustomerReportSummary,
   CommercialSummary,
   JobCompletion,
+  StoredDocument,
   Job,
   Observation,
   Organization,
@@ -27,6 +28,8 @@ import CustomerReportsSection from "./CustomerReportsSection";
 import ObservationsSection from "./ObservationsSection";
 import CommercialSection from "./CommercialSection";
 import CompletionSection from "./CompletionSection";
+import DocumentsSection from "../../documents/DocumentsSection";
+import { JOB_KINDS } from "@/lib/documents";
 
 export default async function JobDetailPage({
   params,
@@ -56,6 +59,7 @@ export default async function JobDetailPage({
     observations,
     commercial,
     completion,
+    documents,
   ] = await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
@@ -67,6 +71,7 @@ export default async function JobDetailPage({
       backendFetch<Observation[]>(`/api/v1/jobs/${jobId}/observations`),
       backendFetch<CommercialSummary>(`/api/v1/jobs/${jobId}/commercial`),
       backendFetch<JobCompletion>(`/api/v1/jobs/${jobId}/completion`),
+      backendFetch<StoredDocument[]>(`/api/v1/documents?job_id=${jobId}`),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -294,6 +299,14 @@ export default async function JobDetailPage({
           </ul>
         </section>
       )}
+
+      <DocumentsSection
+        title="Documents"
+        documents={documents}
+        target={{ jobId, path: `/jobs/${jobId}` }}
+        kinds={JOB_KINDS}
+        today={new Date().toISOString().slice(0, 10)}
+      />
 
       <CompletionSection jobId={jobId} completion={completion} />
     </div>
