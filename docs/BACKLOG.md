@@ -143,4 +143,10 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   gevonden, wat ontbreekt (bijv. "1 perceel zonder registratie"), en wat de
   operator nu kan doen. Zonder decoratie; aanleiding: onboarding-voorbeeld
   (Settle) waarin de voortgang zelf de uitleg is.
+- **Compliance-laag** (PROJECT_SPEC.md §6, §7) - checklist per opdracht gebouwd
+  (docs/adr/0013-compliance-checklist.md), register in
+  backend/app/compliance/rules.py met EU, Italië, Toscane en Zuid-Tirol.
+  Nog open: andere landen, locatie afleiden uit de perceelgeometrie,
+  meldingen bij gewijzigde regels. Onderzoek en open vragen voor de eerste
+  operator (bijlage A): docs/research/compliance-italie-toscane-eu.md.
 
