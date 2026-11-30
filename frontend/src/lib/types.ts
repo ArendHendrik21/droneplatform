@@ -335,3 +335,128 @@ export interface Organization {
   time_zone: string;
   can_edit_settings: boolean;
 }
+
+// --- customer reports (docs/adr/0007-customer-report.md) ---
+
+export type ReportSection = "flights" | "field" | "coverage" | "application" | "data_quality";
+export type CustomerReportStatus = "generating" | "ready" | "failed";
+
+export interface ExcludedSection {
+  section: ReportSection;
+  reason: string | null;
+}
+
+export interface CustomerReportSummary {
+  id: string;
+  job_id: string;
+  version: number;
+  status: CustomerReportStatus;
+  excluded_sections: ExcludedSection[];
+  operator_note: string | null;
+  created_at: string;
+  created_by_user_id: string | null;
+  generated_at: string | null;
+  pdf_sha256: string | null;
+  pdf_size_bytes: number | null;
+  processing_run_id: string | null;
+  error: { message?: string } | null;
+}
+
+export interface ReportFlightItem {
+  flight_id: string;
+  flight_type: FlightType;
+  flight_type_label: string;
+  local_date: string | null;
+  local_start: string | null;
+  local_end: string | null;
+  time_source: "flight_data" | "file_name_unverified" | null;
+  aircraft: string | null;
+  duration_seconds: number | null;
+  covered_area_m2: number | null;
+  application_volume_liters: number | null;
+}
+
+export interface ReportFlightTotals {
+  flight_count: number;
+  application_flight_count: number;
+  total_duration_seconds: number | null;
+  duration_known_count: number;
+  total_application_volume_liters: number | null;
+  volume_known_count: number;
+}
+
+export interface ReportRecordRow {
+  field: string;
+  label: string;
+  value: string | number | null;
+  origin: string | null;
+  origin_label: string | null;
+}
+
+export interface ReportSnapshot {
+  schema_version: number;
+  version: number;
+  generated_at_local: string;
+  time_zone: string;
+  organization: { name: string };
+  job: {
+    reference: string;
+    customer_name: string | null;
+    property_name: string | null;
+    service_requested: string | null;
+    planned_date: string | null;
+    first_flight_date: string | null;
+    last_flight_date: string | null;
+    flight_dates_from_file_name?: boolean;
+  };
+  sections: {
+    flights: { included: boolean; items?: ReportFlightItem[]; totals?: ReportFlightTotals };
+    field: {
+      included: boolean;
+      property_name?: string | null;
+      parcel_reference?: string | null;
+      boundary?: {
+        version: number;
+        source_label: string;
+        source_reference: string | null;
+        area_m2: number | null;
+        feature: unknown;
+      } | null;
+    };
+    coverage: {
+      included: boolean;
+      status?: ParcelCoverageStatus;
+      status_text?: string | null;
+      method?: string;
+      application_flight_count?: number;
+      boundary_version?: number | null;
+      parcel_area_m2?: number;
+      covered_m2?: number;
+      coverage_percentage?: number;
+      uncovered_m2?: number;
+      sprayed_outside_m2?: number;
+      overlap_m2?: number;
+      calculation_crs?: string;
+      algorithm_version?: number;
+      map?: unknown;
+    };
+    application: {
+      included: boolean;
+      note?: string;
+      records?: {
+        record_id: string;
+        rows: ReportRecordRow[];
+        start_time_local: string | null;
+        time_zone: string;
+      }[];
+    };
+    data_quality: { included: boolean; items?: { code: string; text: string }[] };
+  };
+  excluded_sections: { section: ReportSection; title: string }[];
+  operator_note: string | null;
+  disclaimer: string;
+}
+
+export interface CustomerReportDetail extends CustomerReportSummary {
+  snapshot: ReportSnapshot | null;
+}

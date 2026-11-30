@@ -4,12 +4,21 @@ import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
 import { describeFlightType } from "@/lib/sourceLabels";
 import { describeFlightTime, describeTotals, flightFigures, jobFlightTotals } from "@/lib/flightFigures";
-import type { ApplicationRecord, Customer, Job, Organization, ParcelCoverage, Property } from "@/lib/types";
+import type {
+  ApplicationRecord,
+  Customer,
+  CustomerReportSummary,
+  Job,
+  Organization,
+  ParcelCoverage,
+  Property,
+} from "@/lib/types";
 import UploadForm from "./UploadForm";
 import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
 import { updateJob } from "./actions";
 import ApplicationRecordsSection from "./ApplicationRecordsSection";
 import ParcelCoverageSection from "./ParcelCoverageSection";
+import CustomerReportsSection from "./CustomerReportsSection";
 
 export default async function JobDetailPage({
   params,
@@ -28,14 +37,22 @@ export default async function JobDetailPage({
     throw error;
   }
 
-  const [{ flightSources, flights }, customers, properties, applicationRecords, parcelCoverage, organization] =
-    await Promise.all([
+  const [
+    { flightSources, flights },
+    customers,
+    properties,
+    applicationRecords,
+    parcelCoverage,
+    organization,
+    reports,
+  ] = await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
       backendFetch<Property[]>("/api/v1/properties"),
       backendFetch<ApplicationRecord[]>(`/api/v1/jobs/${jobId}/application-records`),
       backendFetch<ParcelCoverage>(`/api/v1/jobs/${jobId}/parcel-coverage`),
       backendFetch<Organization>("/api/v1/organization"),
+      backendFetch<CustomerReportSummary[]>(`/api/v1/jobs/${jobId}/reports`),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -182,6 +199,8 @@ export default async function JobDetailPage({
         applicationFlightCount={flights.filter((f) => f.flight_type === "application").length}
         organizationTimeZone={organization.time_zone}
       />
+
+      <CustomerReportsSection jobId={jobId} reports={reports} />
 
       {enrichmentFiles.length > 0 && (
         <section>
