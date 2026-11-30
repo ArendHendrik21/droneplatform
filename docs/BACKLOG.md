@@ -31,16 +31,14 @@ checks, not before.
    commit `a3e1c0a`). The underlying map code is verified correct by other
    means (unit tests, console/network inspection); a real foregrounded
    browser session would still be worth doing once available.
-2. **`alembic heads` / `sys.path` issue** - static Alembic commands
-   (`heads`, `history`, `show`) don't execute `env.py`, so
-   `alembic/versions/*.py` files that `from rls_helpers import ...` (relying
-   on `env.py`'s `sys.path.insert`) fail under those commands specifically.
-   `alembic current`/`upgrade`/`downgrade` are unaffected (verified). Not
-   blocking; predates this milestone.
+2. ~~**`alembic heads` / `sys.path` issue**~~ - resolved: `alembic.ini` now
+   puts both the backend root and the `alembic/` directory on `sys.path`
+   for every command (`prepend_sys_path`, newline-separated so paths with
+   spaces are safe), so static commands import `rls_helpers` too.
 3. **Playwright/E2E implementation** - named in ARCHITECTURE.md §4 and
-   required by TESTING.md §14/§17's CI pipeline; never added. The frontend's
-   own Vitest suite also isn't wired into CI yet (`.github/workflows/ci.yml`
-   frontend job has no test step).
+   required by TESTING.md §14/§17's CI pipeline; never added. (The frontend
+   Vitest suite now runs in CI, after a `next typegen` step that the
+   typecheck needed on a clean checkout.)
 4. **Time zone of the DJI file-name timestamp** - the naming convention is
    now established from real exports (`<name>_<YYYYMMDDhhmmss>_R<record>.kml`,
    docs/research/dji-agras-bronformaten.md §5a) and parser v2 stores the
@@ -59,15 +57,13 @@ checks, not before.
    (docs/adr/0004-property-boundary.md): drawn, GeoJSON import, and
    derive-from-flight are all implemented, with versioning.
 9. **Job completion workflow** - see above; kept here as the backlog pointer.
-10. **Full role-based authorization** - this milestone gates Customers,
-    Properties, and Jobs behind `require_staff_role` (every role except
-    `read_only_customer`, which has no defined product surface yet -
-    `backend/app/auth/dependencies.py`). **Flights endpoints
-    (`backend/app/api/v1/flights.py`) remain ungated by role** - out of
-    scope for this milestone, tracked here as the remaining gap. A more
-    granular matrix (e.g. restricting delete/administrative actions to
-    owner/administrator specifically) is also not yet defined - today every
-    staff role has identical permissions on every gated endpoint.
+10. **Full role-based authorization** - Customers, Properties, Jobs,
+    Flights and Application records are all gated behind
+    `require_staff_role` (every role except `read_only_customer`, which has
+    no defined product surface yet - `backend/app/auth/dependencies.py`).
+    Still open: a more granular matrix (e.g. restricting delete/
+    administrative actions to owner/administrator specifically) - today
+    every staff role has identical permissions on every gated endpoint.
 
 ## Property/Customer-adjacent items deferred out of this milestone
 
