@@ -12,11 +12,12 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Light only, for now. The create-next-app dark-mode default switched the
+   text colour to near-white for anyone with a dark OS theme, while the pages
+   keep their light backgrounds - form fields and buttons became unreadable.
+   A real dark theme belongs in the design pass. */
+:root {
+  color-scheme: light;
 }
 
 body {

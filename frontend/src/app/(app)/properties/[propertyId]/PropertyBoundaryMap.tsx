@@ -8,6 +8,7 @@ import "@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css";
 import type { FeatureCollection, Geometry } from "geojson";
 import { computeBounds } from "@/lib/mapBounds";
 import { BasemapToggle, baseStyle } from "@/lib/basemap";
+import { configureMaplibreWorker } from "@/lib/maplibreWorker";
 
 // mapbox-gl-draw's bundled default theme (node_modules/@mapbox/mapbox-gl-draw/src/lib/theme.js)
 // fails to load under MapLibre GL JS v6: its "gl-draw-lines" layer's
@@ -103,6 +104,7 @@ export default function PropertyBoundaryMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    configureMaplibreWorker();
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: baseStyle("aerial"),
