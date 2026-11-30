@@ -96,6 +96,12 @@ the job page can say what to do next instead of showing an empty number.
   and transits are flown with the pump off, but the route buffer counts them
   as covered; this overstates coverage near headlands and is why the
   figures are called calculated, not measured.
-- Not yet done: using the figures in the Application record's treated area
-  (Annex A item 5), and freezing them in a customer report. Both need the
-  Reports domain (docs/BACKLOG.md).
+- Application record prefill uses the covered area within the parcel as
+  the treated area (Annex A item 5) when the job has a boundary and every
+  application flight has coverage: it does not count overlap twice nor
+  spraying beyond the parcel, unlike the sum of per-flight areas it
+  replaces. Provenance: CALCULATED, source `parcel_coverage`, the boundary
+  id and version, CRS and algorithm version. Without a boundary the old
+  per-flight sum (flagged as possibly double-counting) remains.
+- Not yet done: freezing the figures in a customer report (needs the
+  Reports domain, docs/BACKLOG.md).

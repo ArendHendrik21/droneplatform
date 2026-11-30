@@ -68,6 +68,21 @@ class FlightFacts:
 
 
 @dataclass(frozen=True)
+class ParcelAreaFacts:
+    """The job's parcel coverage (docs/adr/0006-parcel-coverage.md): the area
+    of the parcel its application flights covered, counted once and only
+    inside the parcel boundary."""
+
+    boundary_id: uuid.UUID
+    boundary_version: int
+    covered_m2: Decimal
+    flight_count: int
+    flights_without_coverage: int
+    calculation_crs: str
+    algorithm_version: int
+
+
+@dataclass(frozen=True)
 class ProvenanceDraft:
     derivation_type: DerivationType
     source_format: str | None
@@ -79,6 +94,7 @@ class ProvenanceDraft:
     calculation_method: str | None = None
     calculation_version: int | None = None
     source_file_id: uuid.UUID | None = None
+    calculation_crs: str | None = None
 
 
 @dataclass(frozen=True)
@@ -234,7 +250,43 @@ def _prefill_timing(flights: Sequence[FlightFacts], result: PrefillResult) -> No
     )
 
 
-def _prefill_area(flights: Sequence[FlightFacts], result: PrefillResult) -> None:
+def _prefill_area_from_parcel(parcel: ParcelAreaFacts, result: PrefillResult) -> None:
+    area = parcel.covered_m2
+    result.values["area_treated_m2"] = ProposedValue(
+        value=area,
+        provenance=ProvenanceDraft(
+            derivation_type=DerivationType.CALCULATED,
+            source_format="parcel_coverage",
+            source_field=f"property_boundary:{parcel.boundary_id} (version {parcel.boundary_version})",
+            source_value=None,
+            source_unit=None,
+            normalized_value=str(area),
+            normalized_unit="m2",
+            calculation_method=(
+                f"union of the coverage of {parcel.flight_count} application flight(s) within the "
+                "parcel boundary; area covered twice or outside the parcel counted once or not at all "
+                "(docs/adr/0006-parcel-coverage.md)"
+            ),
+            calculation_version=parcel.algorithm_version,
+            calculation_crs=parcel.calculation_crs,
+        ),
+    )
+    result.notes.append(
+        f"Area treated: the part of the parcel (boundary version {parcel.boundary_version}) "
+        "covered by the flights, calculated from route and spray width - turns and transits count "
+        "as covered, so check it before confirming"
+    )
+
+
+def _prefill_area(
+    flights: Sequence[FlightFacts], result: PrefillResult, parcel: ParcelAreaFacts | None = None
+) -> None:
+    # With a parcel boundary, the area within it is the better figure: it
+    # does not count overlap twice nor spraying beyond the parcel. Only when
+    # every application flight has coverage - a partial union would understate.
+    if parcel is not None and parcel.flights_without_coverage == 0 and parcel.covered_m2 > 0:
+        _prefill_area_from_parcel(parcel, result)
+        return
     if not _all_present(flights, "covered_area_m2"):
         result.notes.append(_missing_note("Area treated", flights, "covered_area_m2"))
         return
@@ -394,7 +446,10 @@ def _prefill_equipment_and_applicator(flights: Sequence[FlightFacts], result: Pr
 
 
 def propose_from_flights(
-    flights: Sequence[FlightFacts], *, time_zone: str = RECORD_TIME_ZONE
+    flights: Sequence[FlightFacts],
+    *,
+    time_zone: str = RECORD_TIME_ZONE,
+    parcel: ParcelAreaFacts | None = None,
 ) -> PrefillResult:
     """Propose record values from the job's application flights.
 
@@ -409,7 +464,7 @@ def propose_from_flights(
         result.notes.append("This job has no application flights to take values from")
         return result
     _prefill_timing(flights, result)
-    _prefill_area(flights, result)
+    _prefill_area(flights, result, parcel)
     _prefill_quantity(flights, result)
     _prefill_product_and_dose(flights, result)
     _prefill_equipment_and_applicator(flights, result)

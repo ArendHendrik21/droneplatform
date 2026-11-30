@@ -23,7 +23,13 @@ from app.application_records.models import (
     QuantityUnit,
     TypeOfUse,
 )
-from app.application_records.prefill import RECORD_TIME_ZONE, FlightFacts, PrefillResult, ProvenanceDraft
+from app.application_records.prefill import (
+    RECORD_TIME_ZONE,
+    FlightFacts,
+    ParcelAreaFacts,
+    PrefillResult,
+    ProvenanceDraft,
+)
 from app.application_records.schemas import ApplicationRecordResponse, FieldProvenanceResponse
 from app.flights.normalization.models import (
     DerivationType,
@@ -33,6 +39,8 @@ from app.flights.normalization.models import (
     FlightType,
     FlightValueProvenance,
 )
+from app.jobs.models import Job
+from app.jobs.parcel_coverage import compute_job_parcel_coverage
 
 # Annex A of Implementing Regulation (EU) 2023/564 (treatment of surface
 # areas). Each entry: the item, and the record fields that must be filled
@@ -122,6 +130,7 @@ def _provenance_row(
         derivation_type=draft.derivation_type,
         calculation_method=draft.calculation_method,
         calculation_version=draft.calculation_version,
+        calculation_crs=draft.calculation_crs,
     )
 
 
@@ -142,6 +151,24 @@ def _user_entered_row(
             normalized_value=_normalized(value),
             normalized_unit=_normalized_unit(field_name, record),
         ),
+    )
+
+
+async def load_parcel_area_facts(session: AsyncSession, job: Job) -> ParcelAreaFacts | None:
+    """The job's parcel coverage, if it has a property with a boundary and
+    application flights (docs/adr/0006-parcel-coverage.md); None otherwise."""
+    coverage = await compute_job_parcel_coverage(session, job)
+    if coverage.result is None or coverage.boundary is None:
+        return None
+    result = coverage.result
+    return ParcelAreaFacts(
+        boundary_id=coverage.boundary.id,
+        boundary_version=coverage.boundary.version,
+        covered_m2=Decimal(str(round(result.covered_m2, 3))),
+        flight_count=coverage.application_flight_count,
+        flights_without_coverage=len(result.flights_without_coverage),
+        calculation_crs=result.calculation_crs,
+        algorithm_version=result.algorithm_version,
     )
 
 
