@@ -233,3 +233,54 @@ export interface Me {
   organization_name: string;
   role: string;
 }
+
+// --- Application records (EU 2023/564) - mirrors
+// backend/app/application_records/schemas.py ---
+
+export type TypeOfUse = "surface_area" | "closed_space" | "seed_treatment";
+export type DoseUnit = "L/ha" | "kg/ha";
+export type QuantityUnit = "L" | "kg";
+
+export interface ApplicationFieldProvenance {
+  field_name: string;
+  derivation_type: DerivationType;
+  source_format: string | null;
+  source_field: string | null;
+  source_value: string | null;
+  source_unit: string | null;
+  normalized_value: string | null;
+  normalized_unit: string | null;
+  calculation_method: string | null;
+  calculation_version: number | null;
+  created_at: string;
+}
+
+export interface ApplicationRecord {
+  id: string;
+  job_id: string;
+  type_of_use: TypeOfUse;
+  product_name: string | null;
+  authorisation_number: string | null;
+  application_date: string | null;
+  started_at: string | null;
+  dose_value: number | null;
+  dose_unit: DoseUnit | null;
+  parcel_reference: string | null;
+  area_treated_m2: number | null;
+  crop_name: string | null;
+  crop_eppo_code: string | null;
+  growth_stage_bbch: string | null;
+  applicator_name: string | null;
+  equipment: string | null;
+  quantity_applied_value: number | null;
+  quantity_applied_unit: QuantityUnit | null;
+  created_by_user_id: string | null;
+  created_at: string;
+  updated_at: string;
+  voided_at: string | null;
+  void_reason: string | null;
+  missing_fields: string[];
+  check_label_fields: string[];
+  provenance: Record<string, ApplicationFieldProvenance>;
+  prefill_notes: string[];
+}

@@ -78,3 +78,29 @@ checks, not before.
   boundary** ("does this flight match the registered parcel?") - squarely a
   future coverage/compliance question; both boundaries already exist
   independently and are queryable, so this is additive whenever it's built.
+
+## Application record items deferred out of this milestone
+
+See docs/adr/0005-application-record.md for the decisions these follow from.
+
+- **Annex parts B and C** (closed spaces, seed treatment) - `type_of_use`
+  already has the values, the API rejects them with a 422. Each part has its
+  own field list in the Annex of Regulation (EU) 2023/564; model them when an
+  operator actually needs them, not before.
+- **Per-organization time zone** - prefill turns UTC flight starts into a
+  local date and hour with a fixed `Europe/Amsterdam` zone, stated in every
+  derived value's provenance. Wrong for operators outside CET/CEST.
+- **Parcel reference from the property** - `parcel_reference` (Annex A item
+  4, the IACS land unit) is always entered per record. A `Property` has no
+  official parcel identifier yet; adding one (and importing it from a parcel
+  registry such as the Dutch BRP) would let records inherit it.
+- **Crop and product master data** - crop name, EPPO code and authorisation
+  number are free input with format checks only. A lookup against the Ctgb
+  product register and the EPPO database would prevent typos, but adds an
+  external dependency that must be versioned (ARCHITECTURE.md §22).
+- **Report and ReportDelivery** - the customer copy is a download today
+  (JSON/CSV). Recording its delivery as an immutable `ReportDelivery`
+  (PROJECT_SPEC.md §15) needs the Reports domain.
+- **Job completion** - an Application record with `missing_fields` is a
+  natural completion warning (PROJECT_SPEC.md §18); wire it in once the
+  completion workflow exists.

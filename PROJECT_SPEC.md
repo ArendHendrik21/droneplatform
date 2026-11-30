@@ -428,7 +428,9 @@ Additional fields the record needs beyond the regulation: applicator, equipment,
 
 Every field carries its own provenance: derived from flight data, inherited from the job, or entered by the operator. The customer report (§15) must show which is which. Do not rename or remove these fields without consulting the regulation.
 
-From 1 January 2027 the record must be kept electronically in a machine-readable format, and a contractor working under contract for another party must give that party access to or a copy of the record within 30 days of application — this is the legal deadline behind the customer export in §14.
+The record must be kept electronically in a machine-readable format (Article 2). Records not created in that format directly must be transferred into it within 30 days of the use (Article 3). Implementing Regulation (EU) 2025/2203 let Member States postpone the electronic format to 1 January 2027; the Netherlands and Belgium did, and the NVWA enforces it from that date. A professional user working under contract for another party must give that party access to or a copy of the records without undue delay (Article 4) — this is the legal obligation behind the customer export in §14. The 30 days in Article 3 are not a delivery deadline to the customer.
+
+The record is one or more `ApplicationRecord` rows per job, one per use of one product; only Annex part A (treatment of surface areas) is modelled. See docs/adr/0005-application-record.md for the decisions behind the model, prefill from flight data, voiding and the customer copy.
 
 Note: in the Netherlands and Belgium, drones may not currently apply plant protection products. The record is built now because the model must be right before the market opens, and because the same structure serves fertiliser and seeding work, which is already permitted.
 
@@ -454,7 +456,7 @@ The same source of truth should power both:
 - the web interface
 - generated reports
 
-The application record (§13a) delivered here is also the export a contractor is legally obliged to provide to the customer within 30 days of treatment, once the relevant regulation applies.
+The application record (§13a) delivered here is also the copy a contractor is legally obliged to give the customer without undue delay (Article 4 of Regulation (EU) 2023/564).
 
 ---
 
@@ -503,7 +505,7 @@ Only when supported by source data (§13a):
 
 The report must never silently fabricate missing information.
 
-**Sending a report is a recorded event, not just a generated file.** A `ReportDelivery` records: the frozen report version, sent_at, recipient, channel, link, link expiry, opened_at. A sent report is immutable — a correction is a new version with a new delivery, and both remain visible. Links follow the signed-URL rules in SECURITY.md §12. This is what makes the 30-day delivery deadline in §13a provable.
+**Sending a report is a recorded event, not just a generated file.** A `ReportDelivery` records: the frozen report version, sent_at, recipient, channel, link, link expiry, opened_at. A sent report is immutable — a correction is a new version with a new delivery, and both remain visible. Links follow the signed-URL rules in SECURITY.md §12. This is what makes delivery of the record copy in §13a provable.
 
 ---
 
@@ -691,7 +693,7 @@ The product should eventually allow an operator to:
 4. Import flight data with minimal manual work.
 5. Understand the flight through a clear interactive map.
 6. Know which data is measured, calculated or unavailable.
-7. Export the information a customer actually needs, within the legal delivery deadline.
+7. Export the information a customer actually needs, without undue delay as the law requires.
 8. Keep all source files and documents attached to the job.
 9. Generate commercial/legal paperwork from the same job record.
 10. Maintain an auditable history without duplicating work.

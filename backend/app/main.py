@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
+from app.api.v1.application_records import router as application_records_router
 from app.api.v1.customers import router as customers_router
 from app.api.v1.flights import router as flights_router
 from app.api.v1.jobs import router as jobs_router
@@ -98,3 +99,4 @@ app.include_router(flights_router, prefix="/api/v1")
 app.include_router(me_router, prefix="/api/v1")
 app.include_router(customers_router, prefix="/api/v1")
 app.include_router(properties_router, prefix="/api/v1")
+app.include_router(application_records_router, prefix="/api/v1")

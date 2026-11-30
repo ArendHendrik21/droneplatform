@@ -157,8 +157,20 @@ class FlightValueProvenance(UUIDPrimaryKeyMixin, OrganizationOwnedMixin, Base):
 
     __tablename__ = "flight_value_provenance"
 
-    flight_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("flights.id", ondelete="CASCADE"), nullable=False, index=True
+    # Exactly one of flight_id / application_record_id is set (CHECK
+    # constraint ck_flight_value_provenance_one_parent, migration 0010): the
+    # same canonical structure carries provenance for a Flight's values and
+    # for a job-level Application record's values
+    # (docs/adr/0005-application-record.md §3). The class keeps its original
+    # name to avoid an unrelated rename across the codebase.
+    flight_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("flights.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    application_record_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("application_records.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     field_name: Mapped[str] = mapped_column(String(100), nullable=False)
 
