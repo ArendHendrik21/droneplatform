@@ -7,6 +7,7 @@ import type { FeatureCollection } from "geojson";
 import { computeBounds } from "@/lib/mapBounds";
 import { SOURCE_ID, buildLayerSpecs } from "@/lib/mapLayers";
 import { BasemapToggle, baseStyle } from "@/lib/basemap";
+import { configureMaplibreWorker } from "@/lib/maplibreWorker";
 
 // The map only ever renders layers the API actually returned data for
 // (ARCHITECTURE.md §16: "must not show unavailable data as if it exists").
@@ -17,6 +18,7 @@ export default function FlightMap({ geojson }: { geojson: FeatureCollection }) {
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    configureMaplibreWorker();
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: baseStyle("aerial"),
