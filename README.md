@@ -73,16 +73,32 @@ Auth user id / JWT `sub` claim) or from the Supabase dashboard's Auth > Users ta
 
 ### 4b. Optional: fill it with a demo dossier
 
-For showing the platform to an operator or partner: three demo customers,
-properties and jobs built from real DJI Agras and XAG exports (plus one
-synthetic file), run through the real pipeline, each with a prefilled
-Application record. Needs the infrastructure from step 1 running. Safe to
-run twice - existing demo jobs are skipped.
+For showing the platform to an operator or partner: four demo customers,
+properties and jobs built from real DJI Agras and XAG exports plus
+synthetic files (one of them a Dutch parcel with generated DJI flights),
+run through the real pipeline, each with a prefilled Application record.
+Needs the infrastructure from step 1 running. Safe to run twice - existing
+demo jobs are skipped.
 
 ```bash
 uv run python scripts/seed_demo_data.py --org-slug demo --user-id <your-supabase-user-uuid>
 # all 19 DJI demo flights instead of the 3 in fixtures/:
 uv run python scripts/seed_demo_data.py --org-slug demo --user-id <uuid> --dji-source "path/to/Demo DJI Flight Logs.zip"
+```
+
+### 4c. Optional: synthetic flights over real Dutch parcels
+
+`scripts/generate_synthetic_flights.py` downloads BRP parcels (RVO via PDOK,
+public domain) for a bounding box and writes plausible spraying jobs over
+them in the verified DJI AGMS and XAG formats, plus a `manifest.json` with
+the ground truth. Every file is marked synthetic. Good for demos on a
+recognisable parcel; no substitute for real exports.
+
+```bash
+uv run python scripts/generate_synthetic_flights.py brp --bbox 5.70,52.53,5.78,52.57 --limit 3 --out percelen.geojson
+uv run python scripts/generate_synthetic_flights.py generate --parcels percelen.geojson --out synthetische-vluchten
+# or use the first of those parcels for the Dutch demo job:
+uv run python scripts/seed_demo_data.py --org-slug demo --user-id <uuid> --parcels percelen.geojson
 ```
 
 ### 5. Run the API and worker
