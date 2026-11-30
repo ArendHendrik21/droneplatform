@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
 import { describeFlightType } from "@/lib/sourceLabels";
+import { describeFlightTime, describeTotals, flightFigures, jobFlightTotals } from "@/lib/flightFigures";
 import type { ApplicationRecord, Customer, Job, Organization, ParcelCoverage, Property } from "@/lib/types";
 import UploadForm from "./UploadForm";
 import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
@@ -136,6 +137,9 @@ export default async function JobDetailPage({
 
       <section>
         <h2 className="text-sm font-semibold text-gray-900">Flights</h2>
+        {flights.length > 0 && (
+          <p className="mt-1 text-xs text-gray-500">{describeTotals(jobFlightTotals(flights))}</p>
+        )}
         {flights.length === 0 ? (
           <p className="mt-2 text-sm text-gray-500">No flights yet - upload a flight log above.</p>
         ) : (
@@ -151,9 +155,10 @@ export default async function JobDetailPage({
                     {flight.aircraft_model ? ` (${flight.aircraft_model})` : ""}
                   </Link>
                   <p className="text-xs text-gray-500">
-                    {flight.started_at ? new Date(flight.started_at).toLocaleString() : "Date unknown"}
+                    {describeFlightTime(flight)}
                     {" · "}
                     {describeFlightType(flight.flight_type)}
+                    {flightFigures(flight).map((figure) => ` · ${figure}`).join("")}
                     {flight.source_files.length > 1 && ` · ${flight.source_files.length} files`}
                   </p>
                 </div>

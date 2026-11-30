@@ -82,6 +82,16 @@ class JobFlightSummary(BaseModel):
     started_at: datetime | None
     result_dataset_version: int
     source_files: list[FlightSourceSummary]
+    # The figures an operator scans a flight list for. covered_area_m2 is
+    # per flight (calculated); the job's area within the parcel is
+    # GET /jobs/{id}/parcel-coverage, which does not double-count overlap.
+    duration_seconds: float | None = None
+    application_volume_liters: float | None = None
+    covered_area_m2: float | None = None
+    # DJI AGMS puts the flight time only in the file name, in a zone that is
+    # not established (docs/BACKLOG.md item 4): shown as such, never as
+    # started_at.
+    filename_timestamp: str | None = None
 
 
 class ParcelCoverageStatus(enum.StrEnum):

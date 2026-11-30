@@ -194,6 +194,11 @@ export interface JobFlightSummary {
   started_at: string | null;
   result_dataset_version: number;
   source_files: FlightSourceSummary[];
+  duration_seconds: number | null;
+  application_volume_liters: number | null;
+  covered_area_m2: number | null;
+  // From a DJI file name; time zone not established - never a start time.
+  filename_timestamp: string | null;
 }
 
 export interface JobFlightSourceSummary {
