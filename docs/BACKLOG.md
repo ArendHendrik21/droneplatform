@@ -136,4 +136,10 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
 - **Job completion** (PROJECT_SPEC.md §18) - the quoted/executed/invoiced
   comparison now exists and is the main input; the completion state itself
   is still to build.
+- **Compliance-laag** (PROJECT_SPEC.md §6, §7) - bronnenregister EU / Italië /
+  Toscane / Oostenrijkse operator staat in
+  docs/research/compliance-italie-toscane-eu.md, met een voorstel voor de
+  opbouw (register als data, checks per opdracht die de operator verifieert,
+  nooit "toegestaan"). Eerst de documentenmodule (§16), want bewijs is een
+  document. Open vragen staan in §8 van dat document.
 
