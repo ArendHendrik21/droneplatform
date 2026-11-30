@@ -3,11 +3,12 @@ import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { listJobFlights } from "@/lib/jobFlights";
 import { describeFlightType } from "@/lib/sourceLabels";
-import type { ApplicationRecord, Customer, Job, Property } from "@/lib/types";
+import type { ApplicationRecord, Customer, Job, ParcelCoverage, Property } from "@/lib/types";
 import UploadForm from "./UploadForm";
 import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
 import { updateJob } from "./actions";
 import ApplicationRecordsSection from "./ApplicationRecordsSection";
+import ParcelCoverageSection from "./ParcelCoverageSection";
 
 export default async function JobDetailPage({
   params,
@@ -26,12 +27,14 @@ export default async function JobDetailPage({
     throw error;
   }
 
-  const [{ flightSources, flights }, customers, properties, applicationRecords] = await Promise.all([
-    listJobFlights(jobId),
-    backendFetch<Customer[]>("/api/v1/customers"),
-    backendFetch<Property[]>("/api/v1/properties"),
-    backendFetch<ApplicationRecord[]>(`/api/v1/jobs/${jobId}/application-records`),
-  ]);
+  const [{ flightSources, flights }, customers, properties, applicationRecords, parcelCoverage] =
+    await Promise.all([
+      listJobFlights(jobId),
+      backendFetch<Customer[]>("/api/v1/customers"),
+      backendFetch<Property[]>("/api/v1/properties"),
+      backendFetch<ApplicationRecord[]>(`/api/v1/jobs/${jobId}/application-records`),
+      backendFetch<ParcelCoverage>(`/api/v1/jobs/${jobId}/parcel-coverage`),
+    ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
   // The operator thinks in terms of flights, not files (README/UX principle:
@@ -164,6 +167,8 @@ export default async function JobDetailPage({
           </ul>
         )}
       </section>
+
+      <ParcelCoverageSection coverage={parcelCoverage} />
 
       <ApplicationRecordsSection
         jobId={jobId}

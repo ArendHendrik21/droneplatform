@@ -20,6 +20,21 @@ export const LAYER_STYLE: Record<string, LayerStyle> = {
     fill: { "fill-color": "#16a34a", "fill-opacity": 0.25 },
     line: { "line-color": "#16a34a", "line-width": 1 },
   },
+  // Job-level parcel coverage (GET /jobs/{id}/parcel-coverage).
+  parcel_boundary: {
+    line: { "line-color": "#2563eb", "line-width": 2 },
+  },
+  parcel_covered: {
+    fill: { "fill-color": "#16a34a", "fill-opacity": 0.3 },
+  },
+  parcel_uncovered: {
+    fill: { "fill-color": "#f59e0b", "fill-opacity": 0.55 },
+    line: { "line-color": "#b45309", "line-width": 1 },
+  },
+  sprayed_outside: {
+    fill: { "fill-color": "#dc2626", "fill-opacity": 0.45 },
+    line: { "line-color": "#991b1b", "line-width": 1 },
+  },
 };
 
 export type FlightMapLayer = FillLayerSpecification | LineLayerSpecification;

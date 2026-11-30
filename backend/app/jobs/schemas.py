@@ -1,3 +1,4 @@
+import enum
 import uuid
 from datetime import date, datetime
 
@@ -81,3 +82,49 @@ class JobFlightSummary(BaseModel):
     started_at: datetime | None
     result_dataset_version: int
     source_files: list[FlightSourceSummary]
+
+
+class ParcelCoverageStatus(enum.StrEnum):
+    """Why a parcel coverage result is or is not available - the page shows
+    the operator what to do next instead of an empty number."""
+
+    OK = "ok"
+    NO_PROPERTY = "no_property"
+    NO_BOUNDARY = "no_boundary"
+    NO_APPLICATION_FLIGHTS = "no_application_flights"
+
+
+class ParcelCoverageFlight(BaseModel):
+    flight_id: uuid.UUID
+    inside_m2: float
+    outside_m2: float
+
+
+class ParcelCoverageResponse(BaseModel):
+    """GET /jobs/{job_id}/parcel-coverage (docs/adr/0006-parcel-coverage.md).
+    Calculated on request from the stored flight coverage and the property's
+    current boundary version; `boundary_id`/`boundary_version` pin which
+    boundary the figures belong to. All areas in m² (FLIGHT_DATA_SPEC.md §9).
+    """
+
+    status: ParcelCoverageStatus
+    property_id: uuid.UUID | None = None
+    boundary_id: uuid.UUID | None = None
+    boundary_version: int | None = None
+    boundary_source: str | None = None
+    application_flight_count: int = 0
+    other_flight_count: int = 0
+    parcel_area_m2: float | None = None
+    covered_m2: float | None = None
+    coverage_percentage: float | None = None
+    uncovered_m2: float | None = None
+    sprayed_outside_m2: float | None = None
+    overlap_m2: float | None = None
+    calculation_crs: str | None = None
+    algorithm_version: int | None = None
+    per_flight: list[ParcelCoverageFlight] = []
+    flights_without_coverage: list[uuid.UUID] = []
+    warnings: list[str] = []
+    # MapLibre FeatureCollection: parcel_boundary, parcel_covered,
+    # parcel_uncovered, sprayed_outside - only layers with data.
+    map: dict = {}

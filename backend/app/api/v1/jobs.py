@@ -1,6 +1,8 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from geoalchemy2.shape import to_shape
+from shapely.geometry import mapping
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,8 +11,9 @@ from app.auth.context import RequestContext
 from app.auth.dependencies import require_staff_role
 from app.customers.models import Customer
 from app.flights.ingestion.models import FlightSourceFile
-from app.flights.normalization.models import Flight, FlightSourceLink
+from app.flights.normalization.models import Flight, FlightSourceLink, FlightType
 from app.flights.schemas import FlightSourceSummary
+from app.geospatial.parcel_coverage import FlightCoverageInput, analyze_parcel_coverage
 from app.jobs.models import Job
 from app.jobs.schemas import (
     JobCreateRequest,
@@ -18,8 +21,12 @@ from app.jobs.schemas import (
     JobFlightSummary,
     JobResponse,
     JobUpdateRequest,
+    ParcelCoverageFlight,
+    ParcelCoverageResponse,
+    ParcelCoverageStatus,
 )
 from app.processing.models import ProcessingRun
+from app.properties import service as boundary_service
 from app.properties.models import Property
 from app.shared.db import get_db_session
 
@@ -352,3 +359,106 @@ async def list_job_flight_sources(
             )
         )
     return summaries
+
+
+@router.get("/{job_id}/parcel-coverage", response_model=ParcelCoverageResponse)
+async def get_parcel_coverage(
+    job_id: uuid.UUID,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> ParcelCoverageResponse:
+    """How the job's application flights cover the property's current
+    boundary: covered, missed, sprayed outside, sprayed twice
+    (docs/adr/0006-parcel-coverage.md). Recomputed on every request -
+    deterministic from stored data, so nothing to keep in sync.
+
+    A missing property, boundary or application flight is a status, not an
+    error: the job page tells the operator which piece is missing.
+    """
+    job = await _get_job_or_404(session, job_id)
+    if job.property_id is None:
+        return ParcelCoverageResponse(status=ParcelCoverageStatus.NO_PROPERTY)
+
+    boundary = await boundary_service.get_current_boundary(session, property_id=job.property_id)
+    if boundary is None:
+        return ParcelCoverageResponse(
+            status=ParcelCoverageStatus.NO_BOUNDARY, property_id=job.property_id
+        )
+
+    flights = (
+        (await session.execute(select(Flight).where(Flight.job_id == job_id))).scalars().all()
+    )
+    application = [f for f in flights if f.flight_type == FlightType.APPLICATION]
+    pinned = {
+        "status": ParcelCoverageStatus.NO_APPLICATION_FLIGHTS,
+        "property_id": job.property_id,
+        "boundary_id": boundary.id,
+        "boundary_version": boundary.version,
+        "boundary_source": boundary.source_type.value,
+        "application_flight_count": len(application),
+        "other_flight_count": len(flights) - len(application),
+    }
+    parcel = to_shape(boundary.geometry)
+    boundary_feature = {
+        "type": "Feature",
+        "properties": {"layer": "parcel_boundary", "boundary_version": boundary.version},
+        "geometry": mapping(parcel),
+    }
+    if not application:
+        return ParcelCoverageResponse(
+            **pinned, map={"type": "FeatureCollection", "features": [boundary_feature]}
+        )
+
+    result = analyze_parcel_coverage(
+        parcel_wgs84=parcel,
+        flights=[
+            FlightCoverageInput(
+                flight_id=f.id,
+                coverage_wgs84=to_shape(f.coverage_geometry) if f.coverage_geometry is not None else None,
+                clipped_to_source_boundary=f.field_boundary_geometry is not None,
+            )
+            for f in application
+        ],
+    )
+
+    # Boundary last, so its outline is drawn on top of the fills.
+    features = []
+    for layer, geometry in (
+        ("parcel_covered", result.covered_geometry),
+        ("parcel_uncovered", result.uncovered_geometry),
+        ("sprayed_outside", result.outside_geometry),
+    ):
+        if geometry is not None:
+            features.append(
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "layer": layer,
+                        "source": "calculated",
+                        "calculation_crs": result.calculation_crs,
+                        "algorithm_version": result.algorithm_version,
+                    },
+                    "geometry": mapping(geometry),
+                }
+            )
+
+    features.append(boundary_feature)
+
+    return ParcelCoverageResponse(
+        **{**pinned, "status": ParcelCoverageStatus.OK},
+        parcel_area_m2=result.parcel_area_m2,
+        covered_m2=result.covered_m2,
+        coverage_percentage=result.coverage_percentage,
+        uncovered_m2=result.uncovered_m2,
+        sprayed_outside_m2=result.sprayed_outside_m2,
+        overlap_m2=result.overlap_m2,
+        calculation_crs=result.calculation_crs,
+        algorithm_version=result.algorithm_version,
+        per_flight=[
+            ParcelCoverageFlight(flight_id=c.flight_id, inside_m2=c.inside_m2, outside_m2=c.outside_m2)
+            for c in result.per_flight
+        ],
+        flights_without_coverage=result.flights_without_coverage,
+        warnings=result.warnings,
+        map={"type": "FeatureCollection", "features": features},
+    )
