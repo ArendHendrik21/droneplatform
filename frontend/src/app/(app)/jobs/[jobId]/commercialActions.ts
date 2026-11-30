@@ -134,3 +134,7 @@ export async function markInvoicePaid(jobId: string, invoiceId: string): Promise
 export async function cancelInvoice(jobId: string, invoiceId: string): Promise<string | null> {
   return call(jobId, `/api/v1/invoices/${invoiceId}/cancel`);
 }
+
+export async function creditInvoice(jobId: string, invoiceId: string): Promise<string | null> {
+  return call(jobId, `/api/v1/invoices/${invoiceId}/credit`);
+}

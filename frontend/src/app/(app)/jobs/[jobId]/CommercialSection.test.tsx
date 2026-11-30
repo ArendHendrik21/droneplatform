@@ -6,6 +6,7 @@ vi.mock("./commercialActions", () => ({
   cancelInvoice: vi.fn(),
   createInvoice: vi.fn(),
   createQuote: vi.fn(),
+  creditInvoice: vi.fn(),
   decideQuote: vi.fn(),
   markInvoicePaid: vi.fn(),
   saveInvoice: vi.fn(),
@@ -41,6 +42,9 @@ function doc(overrides: Partial<CommercialDocument>): CommercialDocument {
     decided_at: null,
     paid_at: null,
     created_at: "2026-11-30T10:00:00Z",
+    credits_invoice_id: null,
+    credits_invoice_number: null,
+    credited_cents: 0,
     ...overrides,
   };
 }
@@ -85,5 +89,28 @@ describe("CommercialSection", () => {
     expect(screen.getByText(/IBAN, KvK number/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     expect(screen.getByText(/No quote for this job: Vaste seizoensprijs/)).toBeInTheDocument();
+  });
+
+  it("offers a credit on an issued invoice and shows what a credit corrects", () => {
+    render(
+      <CommercialSection
+        jobId="job-1"
+        summary={{
+          ...base,
+          invoices: [
+            doc({
+              id: "i-2", kind: "invoice", status: "issued", number: "F-2026-0002", total_cents: -9075,
+              area_m2: null, credits_invoice_id: "i-1", credits_invoice_number: "F-2026-0001",
+            }),
+            doc({ id: "i-1", kind: "invoice", status: "issued", number: "F-2026-0001", credited_cents: 9075 }),
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText(/credit for F-2026-0001/)).toBeInTheDocument();
+    expect(screen.getByText(/-€ 90,75 incl. VAT/)).toBeInTheDocument();
+    expect(screen.getByText(/€ 90,75 credited/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Credit" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Mark settled" })).toBeInTheDocument();
   });
 });

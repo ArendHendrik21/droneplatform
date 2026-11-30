@@ -132,7 +132,7 @@ nieuwe code.
 
 ## 7. Wat dit betekent voor de compliance-laag
 
-Afgeleid ontwerp, nog niet gebouwd:
+Gebouwd op 30 november 2026 (docs/adr/0012-documents.md, docs/adr/0013-compliance-checklist.md); het register staat in backend/app/compliance/rules.py. Oorspronkelijk ontwerp:
 
 1. **Bronnenregister** (data, niet code): per regel jurisdictie (EU / IT /
    IT-52 Toscane / AT), spoor (luchtvaart / gewasbescherming / registratie),

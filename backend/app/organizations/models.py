@@ -26,4 +26,6 @@ class Organization(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     kvk_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
     vat_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
     iban: Mapped[str | None] = mapped_column(String(34), nullable=True)
+    # Country of UAS operator registration (Reg. 2019/947 art. 14; alembic 0021).
+    uas_registration_country: Mapped[str | None] = mapped_column(String(2), nullable=True)
     payment_term_days: Mapped[int] = mapped_column(Integer, nullable=False, default=14, server_default="14")
