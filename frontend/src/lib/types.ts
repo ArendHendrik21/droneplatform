@@ -25,6 +25,11 @@ export interface Customer {
   name: string;
   contact_email: string | null;
   contact_phone: string | null;
+  billing_address_line?: string | null;
+  billing_postal_code?: string | null;
+  billing_city?: string | null;
+  billing_country_code?: string | null;
+  vat_number?: string | null;
 }
 
 export type PropertyBoundarySource = "drawn" | "imported" | "derived_from_flight";
@@ -335,6 +340,16 @@ export interface Organization {
   name: string;
   time_zone: string;
   can_edit_settings: boolean;
+  // Billing details on quotes and invoices (docs/adr/0010-quotes-invoices.md).
+  legal_name?: string | null;
+  address_line?: string | null;
+  postal_code?: string | null;
+  city?: string | null;
+  country_code?: string | null;
+  kvk_number?: string | null;
+  vat_number?: string | null;
+  iban?: string | null;
+  payment_term_days?: number;
 }
 
 // --- customer reports (docs/adr/0007-customer-report.md) ---
@@ -527,4 +542,60 @@ export interface Observation {
   follow_up_application_record_id: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// --- quotes and invoices (docs/adr/0010-quotes-invoices.md) ---
+
+export type LineUnit = "area" | "volume" | "mass" | "hour" | "piece" | "km";
+
+export interface LineItem {
+  description: string;
+  unit: LineUnit;
+  quantity: string; // decimal; area in m2
+  unit_price_cents: number;
+  vat_rate: string;
+}
+
+export interface CommercialDocument {
+  id: string;
+  job_id: string;
+  kind: "quote" | "invoice";
+  status: string;
+  number: string | null;
+  issue_date: string | null;
+  valid_until: string | null;
+  due_date: string | null;
+  terms: string | null;
+  notes: string | null;
+  lines: LineItem[];
+  parties: Record<string, unknown> | null;
+  subtotal_cents: number;
+  vat_cents: number;
+  total_cents: number;
+  vat_by_rate: Record<string, { base_cents: number; vat_cents: number }>;
+  area_m2: number | null;
+  area_basis: string | null;
+  quote_id: string | null;
+  pdf_ready: boolean;
+  decided_at: string | null;
+  paid_at: string | null;
+  created_at: string;
+}
+
+export interface AreaLeg {
+  area_m2: number | null;
+  source: string;
+  document_ids: string[];
+}
+
+export interface CommercialSummary {
+  quotes: CommercialDocument[];
+  invoices: CommercialDocument[];
+  quoted: AreaLeg;
+  executed: AreaLeg;
+  invoiced: AreaLeg;
+  warnings: { code: string; text: string }[];
+  quote_skipped: boolean;
+  quote_skip_reason: string | null;
+  missing_billing_details: string[];
 }

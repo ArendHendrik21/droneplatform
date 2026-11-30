@@ -35,3 +35,4 @@ Thumbs.db
 
 # Local storage emulation (dev object storage)
 backend/.local-storage/
+dump.rdb

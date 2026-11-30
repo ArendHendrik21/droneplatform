@@ -130,4 +130,10 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   consumer aircraft but no Agras models, so reading flights directly from an
   Agras controller is not an option today; the routes are file export (as
   now) or DJI SmartFarm. Recheck when DJI publishes Agras support.
+- **Credit invoices** - an issued invoice is corrected with a new invoice
+  today; a proper credit invoice (negative lines, reference to the
+  original) is needed before real use (docs/adr/0010-quotes-invoices.md).
+- **Job completion** (PROJECT_SPEC.md §18) - the quoted/executed/invoiced
+  comparison now exists and is the main input; the completion state itself
+  is still to build.
 

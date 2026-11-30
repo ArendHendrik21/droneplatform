@@ -10,6 +10,7 @@ import type {
   ApplicationRecord,
   Customer,
   CustomerReportSummary,
+  CommercialSummary,
   Job,
   Observation,
   Organization,
@@ -23,6 +24,7 @@ import ApplicationRecordsSection from "./ApplicationRecordsSection";
 import ParcelCoverageSection from "./ParcelCoverageSection";
 import CustomerReportsSection from "./CustomerReportsSection";
 import ObservationsSection from "./ObservationsSection";
+import CommercialSection from "./CommercialSection";
 
 export default async function JobDetailPage({
   params,
@@ -50,6 +52,7 @@ export default async function JobDetailPage({
     organization,
     reports,
     observations,
+    commercial,
   ] = await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
@@ -59,6 +62,7 @@ export default async function JobDetailPage({
       backendFetch<Organization>("/api/v1/organization"),
       backendFetch<CustomerReportSummary[]>(`/api/v1/jobs/${jobId}/reports`),
       backendFetch<Observation[]>(`/api/v1/jobs/${jobId}/observations`),
+      backendFetch<CommercialSummary>(`/api/v1/jobs/${jobId}/commercial`),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -254,6 +258,8 @@ export default async function JobDetailPage({
       />
 
       <CustomerReportsSection jobId={jobId} reports={reports} />
+
+      <CommercialSection jobId={jobId} summary={commercial} />
 
       {enrichmentFiles.length > 0 && (
         <section>
