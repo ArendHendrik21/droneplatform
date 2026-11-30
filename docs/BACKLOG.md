@@ -91,9 +91,12 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   already has the values, the API rejects them with a 422. Each part has its
   own field list in the Annex of Regulation (EU) 2023/564; model them when an
   operator actually needs them, not before.
-- **Per-organization time zone** - prefill turns UTC flight starts into a
-  local date and hour with a fixed `Europe/Amsterdam` zone, stated in every
-  derived value's provenance. Wrong for operators outside CET/CEST.
+- ~~**Per-organization time zone**~~ - resolved (alembic 0011): each
+  organization has an IANA `time_zone` (default Europe/Amsterdam, set by an
+  owner/administrator under Settings), and each Application record stores
+  the zone it was made in, so changing the setting never reinterprets an
+  existing record. Still fixed: the DJI file-name timestamp (item 4) and the
+  XAG local start (item 5) are not yet turned into `started_at` with it.
 - **Parcel reference from the property** - `parcel_reference` (Annex A item
   4, the IACS land unit) is always entered per record. A `Property` has no
   official parcel identifier yet; adding one (and importing it from a parcel

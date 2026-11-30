@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { formInitialValues } from "@/lib/applicationRecords";
+import { formInitialValues, zoneCity } from "@/lib/applicationRecords";
 import type { ApplicationRecord } from "@/lib/types";
 import {
   createApplicationRecord,
@@ -80,19 +80,25 @@ export default function ApplicationRecordForm({
   jobId,
   record,
   hasApplicationFlights,
+  organizationTimeZone,
 }: {
   jobId: string;
   record: ApplicationRecord | null;
   hasApplicationFlights: boolean;
+  organizationTimeZone: string;
 }) {
+  // An existing record keeps the zone it was made in; a new one gets the
+  // organization's.
+  const timeZone = record?.time_zone ?? organizationTimeZone;
   const action = record
     ? updateApplicationRecord.bind(null, jobId, record.id)
     : createApplicationRecord.bind(null, jobId);
   const [state, formAction, isPending] = useActionState(action, INITIAL_STATE);
-  const v = formInitialValues(record);
+  const v = formInitialValues(record, timeZone);
 
   return (
     <form action={formAction} className="space-y-3">
+      <input type="hidden" name="time_zone" value={timeZone} />
       {!record && hasApplicationFlights && (
         <label className="flex items-center gap-2 text-sm text-gray-700">
           <input type="checkbox" name="prefill_from_flights" defaultChecked />
@@ -111,7 +117,7 @@ export default function ApplicationRecordForm({
         <Field name="application_date" label="Date" type="date" initial={v.application_date} />
         <Field
           name="started_at"
-          label="Start time (Amsterdam)"
+          label={`Start time (${zoneCity(timeZone)})`}
           type="datetime-local"
           initial={v.started_at}
           hint="Required if the label states it"

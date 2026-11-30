@@ -223,6 +223,7 @@ async def create_record(
     type_of_use: TypeOfUse,
     explicit_values: dict[str, object],
     prefill: PrefillResult | None,
+    time_zone: str = RECORD_TIME_ZONE,
 ) -> ApplicationRecord:
     """Create a record: prefilled values first, then the operator's explicit
     values on top. Every filled field gets exactly one provenance row saying
@@ -233,6 +234,7 @@ async def create_record(
         job_id=job_id,
         type_of_use=type_of_use,
         created_by_user_id=user_id,
+        time_zone=prefill.time_zone if prefill is not None else time_zone,
     )
     if prefill is not None:
         for field_name, proposed in prefill.values.items():
@@ -340,6 +342,7 @@ def to_response(
         authorisation_number=record.authorisation_number,
         application_date=record.application_date,
         started_at=record.started_at,
+        time_zone=record.time_zone,
         dose_value=_float(record.dose_value),
         dose_unit=record.dose_unit,
         parcel_reference=record.parcel_reference,
@@ -417,11 +420,11 @@ class ExportContext:
 
 
 def _local_start_time(record: ApplicationRecord) -> str | None:
-    """Hour and minute in the record time zone - the "start time (hour)" of
-    Annex A item 2 - next to the full UTC timestamp."""
+    """Hour and minute in the record's own time zone - the "start time
+    (hour)" of Annex A item 2 - next to the full UTC timestamp."""
     if record.started_at is None:
         return None
-    return record.started_at.astimezone(ZoneInfo(RECORD_TIME_ZONE)).strftime("%H:%M")
+    return record.started_at.astimezone(ZoneInfo(record.time_zone)).strftime("%H:%M")
 
 
 def _export_value(record: ApplicationRecord, field_name: str) -> object:
@@ -458,6 +461,7 @@ def build_export_json(
                     for name in EXPORT_FIELDS
                 },
                 "start_time_local": _local_start_time(record),
+                "time_zone": record.time_zone,
                 "missing_fields": missing,
                 "check_label_fields": check_label,
             }
@@ -468,7 +472,6 @@ def build_export_json(
         "customer": context.customer_name,
         "property": context.property_name,
         "generated_at": context.generated_at.isoformat(),
-        "time_zone": RECORD_TIME_ZONE,
         "units": {
             "area_treated_ha": "ha",
             "dose_value": "see dose_unit",
@@ -500,14 +503,16 @@ def build_export_csv(
 ) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    header = ["record_id", *EXPORT_FIELDS, "start_time_local"]
+    header = ["record_id", *EXPORT_FIELDS, "start_time_local", "time_zone"]
     header += [f"{name}_origin" for name in EXPORT_FIELDS if name != "type_of_use"]
     writer.writerow(header)
     for record in records:
         prov = provenance.get(record.id, {})
         values = [_csv_safe(_normalized(_export_value(record, name)) or "") for name in EXPORT_FIELDS]
         origins = [_origin(prov, name) or "" for name in EXPORT_FIELDS if name != "type_of_use"]
-        writer.writerow([str(record.id), *values, _local_start_time(record) or "", *origins])
+        writer.writerow(
+            [str(record.id), *values, _local_start_time(record) or "", record.time_zone, *origins]
+        )
     return buffer.getvalue()
 
 

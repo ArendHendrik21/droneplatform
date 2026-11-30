@@ -6,6 +6,7 @@ from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.organizations.time_zone import DEFAULT_TIME_ZONE
 from app.shared.models import Base, OrganizationOwnedMixin, TimestampMixin, UUIDPrimaryKeyMixin, pg_enum
 
 
@@ -90,6 +91,13 @@ class ApplicationRecord(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMi
     # --- Annex A item 2: date (local) and, where relevant, start time ---
     application_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The IANA zone application_date and the local start hour were derived
+    # in: the organization's zone when the record was created (alembic
+    # 0011). Kept per record so a later change of the organization's zone
+    # never reinterprets an existing record.
+    time_zone: Mapped[str] = mapped_column(
+        String(64), nullable=False, default=DEFAULT_TIME_ZONE, server_default=DEFAULT_TIME_ZONE
+    )
 
     # --- Annex A item 3 ---
     dose_value: Mapped[float | None] = mapped_column(Numeric(12, 4), nullable=True)

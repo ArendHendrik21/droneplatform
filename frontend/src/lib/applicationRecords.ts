@@ -4,9 +4,16 @@ import type { ApplicationRecord } from "@/lib/types";
 // Pure helpers shared by the Job page and its server actions, so the unit
 // conversions and form handling are tested without a backend.
 
-// Local time zone the regulation's "date and start time" refer to. Must match
-// RECORD_TIME_ZONE in backend/app/application_records/prefill.py.
+// Fallback zone for the regulation's local "date and start time"; the real
+// zone comes from the record (record.time_zone) or, for a new record, the
+// organization (GET /api/v1/organization). Matches DEFAULT_TIME_ZONE in
+// backend/app/organizations/time_zone.py.
 export const RECORD_TIME_ZONE = "Europe/Amsterdam";
+
+// "Europe/Amsterdam" -> "Amsterdam", for labels.
+export function zoneCity(timeZone: string): string {
+  return (timeZone.split("/").pop() ?? timeZone).replace(/_/g, " ");
+}
 
 const M2_PER_HECTARE = 10_000;
 
@@ -99,8 +106,8 @@ export function isoToLocalInput(iso: string | null, timeZone: string = RECORD_TI
   return `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}T${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`;
 }
 
-export function formatLocalStart(iso: string | null): string | null {
-  const local = isoToLocalInput(iso);
+export function formatLocalStart(iso: string | null, timeZone: string = RECORD_TIME_ZONE): string | null {
+  const local = isoToLocalInput(iso, timeZone);
   return local ? local.replace("T", " ") : null;
 }
 
@@ -136,13 +143,16 @@ type FormField = (typeof FORM_FIELDS)[number];
 const NUMERIC_FIELDS = new Set<FormField>(["dose_value", "area_treated_ha", "quantity_applied_value"]);
 
 /** The text each input starts with for an existing record (or "" for a new one). */
-export function formInitialValues(record: ApplicationRecord | null): Record<FormField, string> {
+export function formInitialValues(
+  record: ApplicationRecord | null,
+  timeZone: string = record?.time_zone ?? RECORD_TIME_ZONE
+): Record<FormField, string> {
   const text = (value: string | number | null | undefined) => (value === null || value === undefined ? "" : String(value));
   return {
     product_name: text(record?.product_name),
     authorisation_number: text(record?.authorisation_number),
     application_date: text(record?.application_date),
-    started_at: isoToLocalInput(record?.started_at ?? null),
+    started_at: isoToLocalInput(record?.started_at ?? null, timeZone),
     dose_value: text(record?.dose_value),
     dose_unit: text(record?.dose_unit),
     parcel_reference: text(record?.parcel_reference),
@@ -160,7 +170,7 @@ export function formInitialValues(record: ApplicationRecord | null): Record<Form
   };
 }
 
-function toApiValue(field: FormField, raw: string): [string, unknown] {
+function toApiValue(field: FormField, raw: string, timeZone: string): [string, unknown] {
   const value = raw.trim();
   if (value === "") {
     return [field === "area_treated_ha" ? "area_treated_m2" : field, null];
@@ -173,12 +183,14 @@ function toApiValue(field: FormField, raw: string): [string, unknown] {
     if (field === "area_treated_ha") return ["area_treated_m2", hectaresToSquareMetres(number)];
     return [field, number];
   }
-  if (field === "started_at") return [field, localToIsoWithOffset(value)];
+  if (field === "started_at") return [field, localToIsoWithOffset(value, timeZone)];
   return [field, value];
 }
 
-/** Request body for PATCH (only changed fields) or POST (only filled fields). */
+/** Request body for PATCH (only changed fields) or POST (only filled fields).
+ * The form carries the zone its start time is in as a hidden `time_zone`. */
 export function recordPayloadFromForm(formData: FormData, { onlyChanged }: { onlyChanged: boolean }) {
+  const timeZone = String(formData.get("time_zone") ?? "") || RECORD_TIME_ZONE;
   const payload: Record<string, unknown> = {};
   for (const field of FORM_FIELDS) {
     const raw = String(formData.get(`f_${field}`) ?? "");
@@ -188,7 +200,7 @@ export function recordPayloadFromForm(formData: FormData, { onlyChanged }: { onl
     } else if (raw.trim() === "") {
       continue;
     }
-    const [key, value] = toApiValue(field, raw);
+    const [key, value] = toApiValue(field, raw, timeZone);
     payload[key] = value;
   }
   return payload;

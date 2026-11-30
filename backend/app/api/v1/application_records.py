@@ -29,6 +29,8 @@ from app.auth.context import RequestContext
 from app.auth.dependencies import require_staff_role
 from app.customers.models import Customer
 from app.jobs.models import Job
+from app.organizations.models import Organization
+from app.organizations.time_zone import DEFAULT_TIME_ZONE
 from app.properties.models import Property
 from app.shared.db import get_db_session
 
@@ -91,6 +93,8 @@ async def create_application_record(
     session: AsyncSession = Depends(get_db_session),
 ) -> ApplicationRecordResponse:
     await _get_job_or_404(session, job_id)
+    organization = await session.get(Organization, context.organization_id)
+    time_zone = organization.time_zone if organization is not None else DEFAULT_TIME_ZONE
     try:
         service.ensure_supported_type(payload.type_of_use)
     except service.UnsupportedTypeOfUseError as exc:
@@ -99,7 +103,7 @@ async def create_application_record(
     prefill = None
     if payload.prefill_from_flights:
         facts = await service.load_application_flight_facts(session, job_id)
-        prefill = propose_from_flights(facts)
+        prefill = propose_from_flights(facts, time_zone=time_zone)
 
     explicit = payload.model_dump(
         exclude_unset=True, exclude={"type_of_use", "prefill_from_flights"}
@@ -112,6 +116,7 @@ async def create_application_record(
         type_of_use=payload.type_of_use,
         explicit_values=explicit,
         prefill=prefill,
+        time_zone=time_zone,
     )
     await record_audit_event(
         session,

@@ -139,6 +139,8 @@ start hour, which mean local time. Prefill converts with a fixed
 `calculation_method`, so the assumption is visible on every derived date.
 This is right for NL, BE, FR, DE, IT and mainland ES, wrong for operators
 outside CET/CEST. A per-organization time zone is in docs/BACKLOG.md.
+(Update, alembic 0011: the zone is now an organization setting, and each
+record stores the zone it was made in - `application_records.time_zone`.)
 
 ### 7. Completeness, never legality
 

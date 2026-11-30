@@ -16,7 +16,7 @@ function displayValue(record: ApplicationRecord, field: string): string | null {
     case "area_treated_m2":
       return formatHectares(record.area_treated_m2);
     case "started_at":
-      return formatLocalStart(record.started_at);
+      return formatLocalStart(record.started_at, record.time_zone);
     case "dose_value":
       return record.dose_value === null ? null : `${record.dose_value} ${record.dose_unit ?? "(unit missing)"}`;
     case "quantity_applied_value":
@@ -46,7 +46,15 @@ const SHOWN_FIELDS = [
   "applicator_name",
 ];
 
-function RecordCard({ jobId, record }: { jobId: string; record: ApplicationRecord }) {
+function RecordCard({
+  jobId,
+  record,
+  organizationTimeZone,
+}: {
+  jobId: string;
+  record: ApplicationRecord;
+  organizationTimeZone: string;
+}) {
   const voided = record.voided_at !== null;
   const missing = record.missing_fields.filter((f) => f !== "dose_unit" || !record.missing_fields.includes("dose_value"));
   return (
@@ -102,7 +110,12 @@ function RecordCard({ jobId, record }: { jobId: string; record: ApplicationRecor
         <details className="rounded-md border border-gray-200 p-3">
           <summary className="cursor-pointer text-sm font-medium text-gray-700">Edit or void</summary>
           <div className="mt-3 space-y-4">
-            <ApplicationRecordForm jobId={jobId} record={record} hasApplicationFlights={false} />
+            <ApplicationRecordForm
+              jobId={jobId}
+              record={record}
+              hasApplicationFlights={false}
+              organizationTimeZone={organizationTimeZone}
+            />
             <VoidRecordForm jobId={jobId} recordId={record.id} />
           </div>
         </details>
@@ -115,10 +128,12 @@ export default function ApplicationRecordsSection({
   jobId,
   records,
   applicationFlightCount,
+  organizationTimeZone,
 }: {
   jobId: string;
   records: ApplicationRecord[];
   applicationFlightCount: number;
+  organizationTimeZone: string;
 }) {
   const activeCount = records.filter((r) => r.voided_at === null).length;
   return (
@@ -151,7 +166,12 @@ export default function ApplicationRecordsSection({
       {records.length > 0 && (
         <ul className="mt-3 divide-y divide-gray-200 rounded-md border border-gray-200 bg-white">
           {records.map((record) => (
-            <RecordCard key={record.id} jobId={jobId} record={record} />
+            <RecordCard
+              key={record.id}
+              jobId={jobId}
+              record={record}
+              organizationTimeZone={organizationTimeZone}
+            />
           ))}
         </ul>
       )}
@@ -159,7 +179,12 @@ export default function ApplicationRecordsSection({
       <details className="mt-3 rounded-md border border-gray-200 bg-white p-3" open={records.length === 0}>
         <summary className="cursor-pointer text-sm font-medium text-gray-700">New application record</summary>
         <div className="mt-3">
-          <ApplicationRecordForm jobId={jobId} record={null} hasApplicationFlights={applicationFlightCount > 0} />
+          <ApplicationRecordForm
+            jobId={jobId}
+            record={null}
+            hasApplicationFlights={applicationFlightCount > 0}
+            organizationTimeZone={organizationTimeZone}
+          />
         </div>
       </details>
     </section>

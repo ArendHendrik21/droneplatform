@@ -73,6 +73,18 @@ def test_local_date_follows_amsterdam_not_utc() -> None:
     assert result.values["application_date"].value == date(2026, 6, 2)
 
 
+def test_local_date_follows_the_organization_time_zone() -> None:
+    # 22:30 UTC on 1 June: still 1 June in Lisbon (WEST, UTC+1), already
+    # 2 June in Athens (EEST, UTC+3).
+    flight = _flight(started_at=datetime(2026, 6, 1, 22, 30, tzinfo=UTC))
+    lisbon = propose_from_flights([flight], time_zone="Europe/Lisbon")
+    athens = propose_from_flights([flight], time_zone="Europe/Athens")
+    assert lisbon.values["application_date"].value == date(2026, 6, 1)
+    assert athens.values["application_date"].value == date(2026, 6, 2)
+    assert athens.time_zone == "Europe/Athens"
+    assert athens.values["application_date"].provenance.calculation_method.endswith("Europe/Athens")
+
+
 def test_regulatory_fields_are_never_prefilled() -> None:
     result = propose_from_flights([_flight()])
     for field_name in ("authorisation_number", "parcel_reference", "crop_name", "crop_eppo_code",
