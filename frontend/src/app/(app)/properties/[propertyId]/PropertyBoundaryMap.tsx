@@ -7,6 +7,7 @@ import MapboxDraw from "@mapbox/mapbox-gl-draw";
 import "@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css";
 import type { FeatureCollection, Geometry } from "geojson";
 import { computeBounds } from "@/lib/mapBounds";
+import { BasemapToggle, baseStyle } from "@/lib/basemap";
 
 // mapbox-gl-draw's bundled default theme (node_modules/@mapbox/mapbox-gl-draw/src/lib/theme.js)
 // fails to load under MapLibre GL JS v6: its "gl-draw-lines" layer's
@@ -104,15 +105,13 @@ export default function PropertyBoundaryMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: {
-        version: 8,
-        sources: {},
-        layers: [{ id: "background", type: "background", paint: { "background-color": "#f3f4f6" } }],
-      },
-      center: [0, 0],
-      zoom: 2,
+      style: baseStyle("aerial"),
+      // Netherlands overview until a boundary is drawn or loaded.
+      center: [5.3, 52.2],
+      zoom: 7,
     });
     mapRef.current = map;
+    map.addControl(new BasemapToggle("aerial"), "top-right");
 
     const draw = new MapboxDraw({
       displayControlsDefault: false,

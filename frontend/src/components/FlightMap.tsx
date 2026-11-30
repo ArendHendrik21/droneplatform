@@ -6,6 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { FeatureCollection } from "geojson";
 import { computeBounds } from "@/lib/mapBounds";
 import { SOURCE_ID, buildLayerSpecs } from "@/lib/mapLayers";
+import { BasemapToggle, baseStyle } from "@/lib/basemap";
 
 // The map only ever renders layers the API actually returned data for
 // (ARCHITECTURE.md §16: "must not show unavailable data as if it exists").
@@ -18,15 +19,12 @@ export default function FlightMap({ geojson }: { geojson: FeatureCollection }) {
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: {
-        version: 8,
-        sources: {},
-        layers: [{ id: "background", type: "background", paint: { "background-color": "#f3f4f6" } }],
-      },
+      style: baseStyle("aerial"),
       center: [0, 0],
       zoom: 2,
     });
     mapRef.current = map;
+    map.addControl(new BasemapToggle("aerial"), "top-right");
 
     map.on("load", () => {
       map.addSource(SOURCE_ID, { type: "geojson", data: geojson });
