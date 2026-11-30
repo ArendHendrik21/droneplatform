@@ -133,7 +133,7 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
 - **Credit invoices** - an issued invoice is corrected with a new invoice
   today; a proper credit invoice (negative lines, reference to the
   original) is needed before real use (docs/adr/0010-quotes-invoices.md).
-- **Job completion** (PROJECT_SPEC.md §18) - the quoted/executed/invoiced
-  comparison now exists and is the main input; the completion state itself
-  is still to build.
+- ~~**Job completion** (PROJECT_SPEC.md §18)~~ - done (docs/adr/0011-job-completion.md).
+  Documents and compliance checks join the completion list when those
+  domains exist.
 

@@ -12,6 +12,7 @@ from app.api.v1.application_records import router as application_records_router
 from app.api.v1.commercial import router as commercial_router
 from app.api.v1.customers import router as customers_router
 from app.api.v1.flights import router as flights_router
+from app.api.v1.job_completion import router as job_completion_router
 from app.api.v1.jobs import router as jobs_router
 from app.api.v1.me import router as me_router
 from app.api.v1.observations import router as observations_router
@@ -108,3 +109,4 @@ app.include_router(organization_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
 app.include_router(observations_router, prefix="/api/v1")
 app.include_router(commercial_router, prefix="/api/v1")
+app.include_router(job_completion_router, prefix="/api/v1")
