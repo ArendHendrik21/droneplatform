@@ -13,7 +13,10 @@ Per uitspraak staat erbij hoe hard hij is:
 worden nagevraagd.
 
 Casus: operator met Oostenrijkse nationaliteit, huis in Toscane, opereert
-vooral in Toscane. Het product moet uiteindelijk EU-breed werken.
+vooral in Toscane. Volgens Arjen (30-11-2026, nog niet bevestigd door de
+operator): waarschijnlijk in Italië geregistreerd, heeft een subsidie
+gekregen, en werkt samen met iemand uit Zuid-Tirol. Het product moet
+uiteindelijk EU-breed werken.
 
 ---
 
@@ -99,6 +102,15 @@ per drone volledig af van nationale uitzonderingen. [afgeleid]
 | Bevoegde dienst | Servizio Fitosanitario Regionale Toscana (Direzione Agricoltura e Sviluppo Rurale) ontvangt de SCIA zodra het decreet er is. | [afgeleid] uit art. 13-bis + regionale structuur |
 | Eerdere proeven | Toscane deed tussen 2022 en 2025 mee aan door onderzoeksinstellingen geleide proeven (vite, olijf, rijst); project DRONE4AGRI met regionale financiering. | [bewezen] |
 | Regionale regels (afstanden, Natura 2000, PAN-maatregelen) | Niet gevonden. | [open] |
+| Regionale subsidies | Toscane financiert landbouwinvesteringen via o.a. CSR 2023-2027 en PNRR M2C1 2.3. Zulke regelingen hebben doorgaans verplichtingen voor de begunstigde, zoals een periode waarin het goed niet verkocht mag worden en een bestemmingsplicht. Welke regeling de operator heeft en wat die precies vraagt, is niet bekend. | [afgeleid] uit de opbouw van Toscaanse regelingen; [open] voor zijn subsidie |
+
+## 5b. Zuid-Tirol (Autonome Provincie Bozen)
+
+| Onderwerp | Wat | Status |
+|---|---|---|
+| Spuiten per drone | De provinciale Landespflanzenschutzdienst (Amt für Obst- und Weinbau) liet in februari 2026 weten dat het gebruik van drones voor gewasbescherming verboden blijft tot het nationale decreet er is, en dat wie zonder vergunning spuit, sancties riskeert. | [bewezen] (tageszeitung.it, unsertirol24.com, februari 2026) |
+| Eigen toepassingsregels | De provincie heeft een eigen gewasbeschermingswet; de provinciale regering regelt de toepassing van middelen bij eigen besluiten. Wat dat voor drones betekent zodra het decreet er is, is onbekend. | [bewezen] voor de bevoegdheid (landtag-bz.org); [open] voor de inhoud |
+| Bevoegde dienst | De SCIA zou daar naar de provinciale dienst gaan, niet naar een regionale. | [afgeleid] |
 
 ## 6. De operator zelf (Oostenrijk ↔ Italië)
 
@@ -106,6 +118,13 @@ Dit zijn geen conclusies maar vragen die de operator zelf moet beantwoorden:
 
 - **Waar is hij geregistreerd?** Natuurlijk persoon: land van woonplaats.
   Bedrijf: land van hoofdvestiging. Maar in één land. [bewezen]
+- **Geregistreerd in Italië (waarschijnlijk, volgens Arjen):** dan is ENAC
+  de autoriteit, geldt de vereenvoudigde route AltMoC IT-UAS-2026-002
+  rechtstreeks, en is geen art. 13-aanvraag nodig voor vluchten in Italië.
+  Ook in Zuid-Tirol is het dan een binnenlandse operatie; de
+  luchtvaartregels zijn landelijk. [afgeleid uit §2 en §4] Voor vluchten
+  in Oostenrijk zou hij juist een art. 13-aanvraag bij Austro Control
+  moeten doen. [afgeleid]
 - **Geregistreerd in Oostenrijk:** vergunning bij Austro Control, daarna per
   operatie een art. 13-aanvraag bij ENAC (60 dagen, € 353). [bewezen] Of
   Austro Control de Italiaanse AltMoC IT-UAS-2026-002 kan toepassen, is
@@ -113,7 +132,11 @@ Dit zijn geen conclusies maar vragen die de operator zelf moet beantwoorden:
 - **Bedrijf in Italië:** dan ENAC als autoriteit en de Italiaanse
   vereenvoudigde route rechtstreeks. [afgeleid]
 - **Patentino:** heeft hij een Italiaans certificaat, of wordt het
-  Oostenrijkse erkend? [open]
+  Oostenrijkse erkend? [open] Voor de partner uit Zuid-Tirol geldt
+  hetzelfde voor diens eigen certificaat.
+- **Subsidie:** welke regeling, en welke verplichtingen horen erbij
+  (bestemming van de drone, periode, rapportage, controles)? Dat zijn
+  bewijsstukken die in het dossier horen. [open]
 - **Wat er nu al kan in Toscane:** verkenning en kartering (afhankelijk van
   gewicht in open of specific) en strooien van zaad/meststof (specific,
   luchtvaartspoor). Spuiten van gewasbeschermingsmiddelen wacht op het
@@ -148,6 +171,12 @@ een document is.
 
 ## 8. Open vragen om na te vragen
 
+- Operator: in welk land geregistreerd (operatornummer begint met de
+  landcode, bijv. ITA of AUT), welke subsidieregeling, en hoe de
+  samenwerking met de partner uit Zuid-Tirol is geregeld (wie is operator,
+  wie is gebruiker van de middelen)?
+- Landespflanzenschutzdienst Bozen: welke provinciale toepassingsregels
+  gaan voor drones gelden zodra het decreet er is?
 - Servizio Fitosanitario Regionale Toscana: wordt een Oostenrijks
   gebruikerscertificaat erkend? Regionale regels voor drones (afstanden,
   Natura 2000)?
