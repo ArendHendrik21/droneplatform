@@ -107,9 +107,11 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   number are free input with format checks only. A lookup against the Ctgb
   product register and the EPPO database would prevent typos, but adds an
   external dependency that must be versioned (ARCHITECTURE.md §22).
-- **Report and ReportDelivery** - the customer copy is a download today
-  (JSON/CSV). Recording its delivery as an immutable `ReportDelivery`
-  (PROJECT_SPEC.md §15) needs the Reports domain.
+- ~~**Report**~~ - done: versioned, frozen customer report with PDF
+  (docs/adr/0007-customer-report.md).
+- **ReportDelivery** - recording that a report version was sent, to whom,
+  by which channel, with a signed link and its expiry, as an immutable
+  `ReportDelivery` (PROJECT_SPEC.md §15).
 - **Quantity applied: liquid or product?** - prefill puts the spray liquid
   the drones measured (product plus water) in `quantity_applied_value`, with
   a note. PROJECT_SPEC.md §13a says "quantity actually applied" without
