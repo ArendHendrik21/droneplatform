@@ -115,3 +115,26 @@ async def list_processing_runs_for_source_file(
         .order_by(ProcessingRun.created_at.desc())
     )
     return list(result.scalars().all())
+
+
+async def set_run_status(
+    session: AsyncSession,
+    run_id: uuid.UUID,
+    status: ProcessingRunStatus,
+    *,
+    error: dict | None = None,
+) -> ProcessingRun:
+    """Status change for task types without a stage machine of their own
+    (e.g. "report_generate"); the flight pipeline keeps using mark_stage."""
+    run = await session.get(ProcessingRun, run_id)
+    if run is None:
+        raise ValueError(f"ProcessingRun {run_id} not found in current tenant context")
+    now = datetime.now(UTC)
+    run.status = status
+    if status == ProcessingRunStatus.RUNNING and run.started_at is None:
+        run.started_at = now
+    if status in (ProcessingRunStatus.SUCCEEDED, ProcessingRunStatus.FAILED):
+        run.finished_at = now
+        run.error = error
+    await session.flush()
+    return run

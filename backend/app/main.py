@@ -15,6 +15,7 @@ from app.api.v1.jobs import router as jobs_router
 from app.api.v1.me import router as me_router
 from app.api.v1.organization import router as organization_router
 from app.api.v1.properties import router as properties_router
+from app.api.v1.reports import router as reports_router
 from app.config.settings import get_settings
 from app.shared.db import engine
 
@@ -102,3 +103,4 @@ app.include_router(customers_router, prefix="/api/v1")
 app.include_router(properties_router, prefix="/api/v1")
 app.include_router(application_records_router, prefix="/api/v1")
 app.include_router(organization_router, prefix="/api/v1")
+app.include_router(reports_router, prefix="/api/v1")

@@ -24,4 +24,5 @@ from app.jobs.models import Job  # noqa: F401
 from app.organizations.models import Organization  # noqa: F401
 from app.processing.models import ProcessingRun  # noqa: F401
 from app.properties.models import Property  # noqa: F401
+from app.reports.models import CustomerReport  # noqa: F401
 from app.users.models import OrganizationMember, User  # noqa: F401
