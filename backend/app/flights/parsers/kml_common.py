@@ -17,6 +17,21 @@ GX_NS = "http://www.google.com/kml/ext/2.2"
 NS = {"kml": KML_NS, "gx": GX_NS}
 
 
+def ensure_kml_namespace(root: Element) -> Element:
+    """Put un-namespaced elements into the KML namespace, in place.
+
+    Real DJI Agras Management Platform exports start with a bare `<kml>`,
+    without the OGC namespace declaration (verified against the AcreConnect
+    demo set, docs/research/dji-agras-bronformaten.md §2.2). Every lookup here
+    is namespace-qualified, so without this such a file has no Placemarks at
+    all. Elements that already carry a namespace (kml or gx) are untouched.
+    """
+    for element in root.iter():
+        if isinstance(element.tag, str) and not element.tag.startswith("{"):
+            element.tag = f"{{{KML_NS}}}{element.tag}"
+    return root
+
+
 def findall(el: Element, path: str) -> list[Element]:
     return el.findall(path, NS)
 

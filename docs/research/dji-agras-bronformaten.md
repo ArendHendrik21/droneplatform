@@ -74,10 +74,13 @@ Pilot_Name
 Aircraft_Name
 ```
 
-**[te verifiëren]** Underscores, geen spaties. Controleer in de eigen bestanden
-of `<Data name="...">` underscores gebruikt en of "Route Spacing" met spatie
-alleen in `<displayName>` staat. Parse altijd op `name`, nooit op `displayName`
-— dat laatste is gelokaliseerd en kan per taalinstelling verschillen.
+**[bewezen, november 2026]** In de echte AGMS-export (de 19 demobestanden,
+zie §5a) gebruikt `<Data name="...">` **spaties**: `Route Spacing`,
+`Pilot Name`, `Aircraft Name`. Er is geen `<displayName>`. De underscores bij
+AGMS2OC komen vermoedelijk van GDAL, dat veldnamen met spaties omzet
+**[afgeleid]**. De parser accepteert beide. Parse altijd op `name`, nooit op
+`displayName` — dat laatste is gelokaliseerd en kan per taalinstelling
+verschillen.
 
 ### 2.3 Bekende beperkingen
 
@@ -198,6 +201,62 @@ stilzwijgend.
 varieert de dosis tussen ~19 L/ha gemiddeld en >100 L/ha op individuele dagen.
 Een gemiddelde over een dag verbergt dat.
 
+### 5a. Wat de echte AGMS-KML's laten zien (november 2026)
+
+Geverifieerd tegen de 19 bestanden in `T50 data/Demo DJI Flight Logs.zip`
+(AcreConnect-demoset, 1 oktober 2025, Iowa). Drie staan als regressiefixture
+in `fixtures/dji-agras/agms-demo/`.
+
+- **[bewezen]** `<kml>` zonder OGC-namespace, en nergens de tekst "DJI" of
+  "Agras". Parser v1 weigerde daardoor alle 19 bestanden ("formaat niet
+  herkend"). Herkenning gaat nu op de veldcombinatie `Flight Controller ID` +
+  `Spray amount`.
+- **[bewezen]** Velden: `Aircraft Name` (bijnaam, "Demo Drone"),
+  `Flight Controller ID` (hardware-serienummer, gelijk over alle 19 vluchten),
+  `Pilot Name`, `Flight Time`, `Mode Selection`, `Height`, `Route Spacing`,
+  `Task Flight Speed`, `Task Area`, `Spray amount`.
+- **[bewezen]** Eén `LineString` per vlucht, zonder tijdstempels per punt en
+  zonder perceelgrens. De route bevat ook de aanvlieg- en terugvliegstukken.
+- **[bewezen]** De bestandsnaam is `<Aircraft Name>_<JJJJMMDDuummss>_R<recordnummer>.kml`.
+- **[afgeleid] `Flight Time` = milliseconden.** 461.899 = 7,7 minuut; de
+  bestandsnaamtijden van opeenvolgende vluchten liggen 11–14 minuten uit
+  elkaar (vlucht plus batterijwissel).
+- **[afgeleid] `Spray amount` = milliliter.** 33.000–39.000 per vlucht van
+  7–8 minuten = 33–39 L, één tankvulling van een T40/T50 (40 L). Als liters
+  zou het 38.000 L per vlucht zijn, wat fysiek onmogelijk is.
+- **[afgeleid] `Task Area` = acres in deze set.** Routelengte × `Route Spacing`
+  geeft ~26.000 m² per vlucht. Als acres is `Task Area` (≈ 5,1) 20.600 m² —
+  de route overschat dan met ~30% door keerlussen en aanvliegen, wat klopt.
+  Als hectare (51.000 m²) of MU (3.400 m²) past het niet. De dosis wordt dan
+  38,4 L / 2,06 ha = 18,6 L/ha = precies 2 gallon per acre, de gangbare
+  Amerikaanse norm. De eenheid volgt dus vermoedelijk de taalinstelling van
+  het account: **niet automatisch omrekenen**, bewaren zoals het staat.
+- **[aanname] De bestandsnaamtijd is Pekingtijd (UTC+8).** De 19 vluchten
+  liggen tussen 02:32 en 06:11. Als lokale tijd in Iowa is dat midden in de
+  nacht; als UTC is het 21:32–01:11 lokaal, ook nacht. Als UTC+8 is het
+  13:32–17:11 lokaal: een gewone werkmiddag. Te verifiëren door bij een
+  operator één vlucht in de AGMS-webinterface naast de bestandsnaam te leggen.
+  Tot die tijd wordt de tijd bewaard maar niet als starttijd gebruikt.
+
+### 5b. Wat de echte XAG-KML laat zien (november 2026)
+
+Geverifieerd tegen `T50 data/Demo XAG Flight Logs.kml`; regressiefixture in
+`fixtures/xag/`.
+
+- **[bewezen]** Wel een namespace. Eén Placemark met de werkroute van een hele
+  perceelklus (`flight number` = 32 vluchten samen) en één Placemark met de
+  perceelgrens als Polygon.
+- **[bewezen]** Kleine letters met spaties en de eenheid tussen haakjes:
+  `work duration` = `9912.64(s)`, `spray width` = `6.1(m)`,
+  `work area` = `327595.04(㎡)`, `dosage` = `4.47(ml/㎡)`,
+  `total dosage` = `1415692.6(ml)`, `land name`, `serial number`.
+- **[bewezen]** `work time` = `2025-09-02 15:10:56`, zonder tijdzone. Wordt
+  bewaard als gerapporteerde lokale starttijd, niet als `started_at`.
+- **[bewezen]** `user name` is een gemaskeerd telefoonnummer, geen naam van
+  de piloot.
+- **[afgeleid]** De dosis klopt intern: 4,47 mL/m² = 44,7 L/ha, en
+  1.415,7 L / 32,76 ha = 43,2 L/ha.
+
 ---
 
 ## 6. Bronnen
@@ -272,8 +331,8 @@ overgenomen — alleen feiten en veldnamen, opnieuw opgeschreven. De fixtures in
 
 ## 7. Voorgestelde volgorde
 
-1. Verifieer §2.2 tegen de eigen 19 KML's: underscores of spaties, en waar
-   "Route Spacing" precies staat.
+1. ~~Verifieer §2.2 tegen de eigen 19 KML's~~ — gedaan in november 2026,
+   zie §5a: spaties, geen namespace, parser v2 leest ze nu.
 2. Voeg de bestandsnaam toe als veld op het `SourceFile`-record.
 3. Maak het model multi-bron per vlucht, met de KML als verplichte bron en
    Excel als optionele verrijking.

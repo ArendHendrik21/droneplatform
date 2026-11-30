@@ -105,7 +105,17 @@ def normalize_flight(
             and not w.startswith(_APPLICATION_ONLY_WARNING_PREFIXES)
         ]
 
-    def source_prov(field_name: str, source_field: str, source_value: str, unit: str | None = None) -> None:
+    def source_prov(
+        field_name: str,
+        source_field: str,
+        source_value: str,
+        unit: str | None = None,
+        *,
+        normalized_value: str | None = None,
+        normalized_unit: str | None = None,
+    ) -> None:
+        # normalized_* differ from source_* only when the parser converted a
+        # source unit to the canonical one (ExtractedValue docstring).
         provenance.append(
             ProvenanceRecordData(
                 field_name=field_name,
@@ -115,8 +125,8 @@ def normalize_flight(
                 source_field=source_field,
                 source_value=source_value,
                 source_unit=unit,
-                normalized_value=source_value,
-                normalized_unit=unit,
+                normalized_value=normalized_value if normalized_value is not None else source_value,
+                normalized_unit=normalized_unit if normalized_value is not None else unit,
                 parser_version=parsed.parser_version,
             )
         )
@@ -149,12 +159,24 @@ def normalize_flight(
     if parsed.field_boundary_geometry is not None:
         source_prov("field_boundary_geometry", "Polygon coordinates", "present", "degrees_wgs84")
 
+    duration_calculable = parsed.started_at is not None and parsed.ended_at is not None
     for value in parsed.extracted_values:
-        source_prov(value.field_name, value.source_field, value.source_value, value.source_unit)
+        if value.field_name == "duration_seconds" and duration_calculable:
+            # A calculated duration from real timestamps wins; the reported
+            # one stays in source_specific_data as a cross-check.
+            continue
+        source_prov(
+            value.field_name,
+            value.source_field,
+            value.source_value,
+            value.source_unit,
+            normalized_value=value.normalized_value,
+            normalized_unit=value.normalized_unit,
+        )
 
     duration_seconds = None
-    if parsed.started_at and parsed.ended_at:
-        duration_seconds = (parsed.ended_at - parsed.started_at).total_seconds()
+    if duration_calculable:
+        duration_seconds = (parsed.ended_at - parsed.started_at).total_seconds()  # type: ignore[operator]
         calculated_prov(
             "duration_seconds",
             str(duration_seconds),
@@ -162,6 +184,10 @@ def normalize_flight(
             "ended_at - started_at",
             NORMALIZATION_ALGORITHM_VERSION,
         )
+    elif parsed.duration_seconds is not None:
+        # Source-reported duration (provenance row added with the other
+        # extracted values above).
+        duration_seconds = parsed.duration_seconds
     else:
         warnings.append("duration_unavailable: start or end timestamp missing")
 
