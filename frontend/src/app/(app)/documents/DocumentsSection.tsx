@@ -137,11 +137,9 @@ export default function DocumentsSection({
   target,
   kinds,
   today,
-  calendarLink = false,
 }: {
   title: string;
   intro?: string;
-  calendarLink?: boolean;
   documents: StoredDocument[];
   target: DocumentTarget;
   kinds: DocumentKind[];
@@ -151,14 +149,6 @@ export default function DocumentsSection({
     <section id="documents" className="scroll-mt-6">
       <h2 className="section-title">{title}</h2>
       {intro && <p className="mt-1 max-w-xl text-sm text-muted">{intro}</p>}
-      {calendarLink && (
-        <p className="mt-1 max-w-xl text-sm text-muted">
-          <a href="/api/documents/calendar" className="link">
-            Download the end dates for your calendar
-          </a>{" "}
-          (.ics, with reminders 30 and 7 days before). Import it again after adding or renewing a document.
-        </p>
-      )}
       {documents.length === 0 ? (
         <p className="section-body text-sm text-muted">No documents yet.</p>
       ) : (

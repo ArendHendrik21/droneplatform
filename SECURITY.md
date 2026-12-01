@@ -218,6 +218,8 @@ Do not expose permanent public URLs for private customer documents.
 
 A shared customer report link is a specific case of this rule, not an exception to it. A `ReportDelivery` link (ARCHITECTURE.md §23; PROJECT_SPEC.md §15) is a short-lived, signed URL with an explicit expiry, scoped to the one report version it was issued for — never a permanent or guessable public URL, and never the same signed-URL mechanism used for internal operator access without its own expiry and audit trail (§14).
 
+A calendar subscription link for document end dates (docs/adr/0017-expiry-calendar.md) is the one link without an expiry, because a calendar app fetches it on its own schedule and cannot sign in. It is allowed only within these limits: the link carries a random token of at least 256 bits and only its hash is stored; it is shown once; each user has at most one active link and can replace or revoke it at any time; the creation and revocation are audit events and fetches are counted on the link; and the feed contains only the kind, title, issuer, reference and end date of the organization's own permits, registrations, certificates and insurance — never files, customer data or anything from a job. Widening what such a feed contains is a change to this section.
+
 Processed imagery layers (orthomosaics, elevation models, index layers — ARCHITECTURE.md §10a) follow the same private-by-default rule as any other source file or document; they are not made public merely because they are derived rather than uploaded.
 
 ---

@@ -4,7 +4,7 @@ import enum
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, String, Text
+from sqlalchemy import BigInteger, Column, Date, DateTime, ForeignKey, Integer, String, Table, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -76,3 +76,35 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base
     @property
     def is_current(self) -> bool:
         return self.superseded_by_id is None and self.withdrawn_at is None
+
+
+class CalendarFeed(UUIDPrimaryKeyMixin, OrganizationOwnedMixin, Base):
+    """A user's calendar subscription link for document end dates
+    (docs/adr/0017-expiry-calendar.md). Only the revoke and fetch columns
+    may change after insert (column grants, alembic 0023)."""
+
+    __tablename__ = "calendar_feeds"
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    last_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    fetch_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+
+
+# Insert-only for the application role (alembic 0023); read only through
+# resolve_calendar_feed().
+calendar_feed_tokens = Table(
+    "calendar_feed_tokens",
+    Base.metadata,
+    Column("token_sha256", String(64), primary_key=True),
+    Column("feed_id", UUID(as_uuid=True), ForeignKey("calendar_feeds.id"), nullable=False),
+    Column("organization_id", UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=False),
+)

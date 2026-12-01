@@ -10,7 +10,6 @@ deleted: a document is withdrawn with a reason.
 import io
 import uuid
 from datetime import UTC, date, datetime
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field, model_validator
@@ -20,12 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit.service import record_audit_event
 from app.auth.context import RequestContext
 from app.auth.dependencies import require_staff_role
-from app.config.settings import get_settings
 from app.customers.models import Customer
 from app.documents import calendar, service
-from app.documents.models import VALIDITY_KINDS, Document, DocumentKind
+from app.documents.models import Document, DocumentKind
 from app.jobs.models import Job
-from app.organizations.models import Organization
 from app.shared.db import get_db_session
 from app.shared.storage import StorageService
 
@@ -250,51 +247,9 @@ async def document_expiry_calendar(
     context: RequestContext = Depends(require_staff_role),
     session: AsyncSession = Depends(get_db_session),
 ) -> Response:
-    """Last valid days of the organization's current permits, registrations,
-    certificates and insurance as an iCalendar file with reminders 30 and 7
-    days before (docs/adr/0017-expiry-calendar.md). Documents without a
-    recorded end date are not in it; nothing is guessed."""
-    rows = (
-        (
-            await session.execute(
-                select(Document).where(
-                    Document.customer_id.is_(None),
-                    Document.job_id.is_(None),
-                    Document.kind.in_(VALIDITY_KINDS),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    by_id = {d.id: d for d in rows}
-    entries = []
-    for document in sorted(rows, key=lambda d: (d.valid_until or date.max, d.title)):
-        if not document.is_current or document.valid_until is None:
-            continue
-        first, sequence = document, 0
-        while first.supersedes_id is not None and first.supersedes_id in by_id:
-            first, sequence = by_id[first.supersedes_id], sequence + 1
-        entries.append(
-            calendar.ExpiryEntry(
-                uid_id=str(first.id),
-                sequence=sequence,
-                kind=document.kind.value,
-                title=document.title,
-                issued_by=document.issued_by,
-                reference=document.reference,
-                valid_until=document.valid_until,
-            )
-        )
-    organization = await session.get(Organization, context.organization_id)
-    body = calendar.render(
-        entries,
-        organization_name=organization.name if organization else "",
-        stamp=datetime.now(UTC),
-        domain=urlparse(get_settings().public_app_url).hostname or "droneplatform",
-    )
+    """The expiry calendar as a one-off download (docs/adr/0017-expiry-calendar.md)."""
     return Response(
-        content=body,
+        content=await calendar.expiry_calendar(session, context.organization_id),
         media_type="text/calendar; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="document-expiry.ics"'},
     )

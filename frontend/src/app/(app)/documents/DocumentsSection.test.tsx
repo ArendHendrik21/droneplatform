@@ -86,15 +86,4 @@ describe("DocumentsSection", () => {
       .map((o) => o.textContent);
     expect(options).toEqual(["Notification (e.g. SCIA)", "Product label"]);
   });
-
-  it("offers the calendar file only where asked", () => {
-    const props = { title: "Documents", documents: [], target: { path: "/settings" }, kinds: [], today: "2026-11-30" };
-    const { rerender } = render(<DocumentsSection {...props} />);
-    expect(screen.queryByRole("link", { name: /calendar/ })).toBeNull();
-    rerender(<DocumentsSection {...props} calendarLink />);
-    expect(screen.getByRole("link", { name: "Download the end dates for your calendar" })).toHaveAttribute(
-      "href",
-      "/api/documents/calendar",
-    );
-  });
 });

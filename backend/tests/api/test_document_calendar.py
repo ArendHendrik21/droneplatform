@@ -1,7 +1,12 @@
 """Expiry calendar and the planned-date check (docs/adr/0017-expiry-calendar.md)."""
 
 import httpx
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.config.settings import get_settings
 from app.documents import calendar
 from tests.api.test_commercial import _member
 from tests.api.test_documents import PDF_V2, _upload
@@ -128,3 +133,95 @@ async def test_a_permit_running_out_before_the_planned_date_is_an_open_point(
         (await api_client.get(f"/api/v1/jobs/{job_id}/completion", headers=headers)).json()
     )
     assert (state, text_) == ("done", "1 document valid on the planned date 2027-04-30")
+
+
+def _token(url: str) -> str:
+    assert url.endswith("/documents.ics") and "/cal/" in url
+    return url.split("/cal/")[1].split("/")[0]
+
+
+@requires_database
+async def test_subscription_link_serves_the_calendar_until_replaced_or_revoked(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member, headers = await _member(make_org_member, mint_token)
+    await api_client.post(
+        "/api/v1/documents",
+        headers=headers,
+        **_upload(kind="insurance", title="Polis UAS", valid_until="2027-03-31"),
+    )
+    status_ = (await api_client.get("/api/v1/calendar-feed", headers=headers)).json()
+    assert status_["active"] is False
+
+    created = await api_client.post("/api/v1/calendar-feed", headers=headers)
+    assert created.status_code == 201
+    first = _token(created.json()["url"])
+
+    # No login: the token alone opens it.
+    fetched = await api_client.get(f"/api/v1/public/calendar-feeds/{first}")
+    assert fetched.status_code == 200 and fetched.headers["cache-control"] == "no-store"
+    [event] = _events(fetched.text)
+    assert "DTSTART;VALUE=DATE:20270331" in event
+    await api_client.get(f"/api/v1/public/calendar-feeds/{first}")
+    status_ = (await api_client.get("/api/v1/calendar-feed", headers=headers)).json()
+    assert status_["active"] is True and status_["fetch_count"] == 2 and status_["last_fetched_at"]
+
+    # A new link replaces the old one.
+    second = _token((await api_client.post("/api/v1/calendar-feed", headers=headers)).json()["url"])
+    assert second != first
+    assert (await api_client.get(f"/api/v1/public/calendar-feeds/{first}")).status_code == 410
+    assert (await api_client.get(f"/api/v1/public/calendar-feeds/{second}")).status_code == 200
+
+    assert (await api_client.post("/api/v1/calendar-feed/revoke", headers=headers)).status_code == 204
+    assert (await api_client.get(f"/api/v1/public/calendar-feeds/{second}")).status_code == 410
+    assert (await api_client.post("/api/v1/calendar-feed/revoke", headers=headers)).status_code == 404
+    assert (await api_client.get("/api/v1/calendar-feed", headers=headers)).json()["active"] is False
+
+    assert (await api_client.get("/api/v1/public/calendar-feeds/" + "x" * 43)).status_code == 404
+    assert (await api_client.get("/api/v1/public/calendar-feeds/short")).status_code == 404
+
+
+@requires_database
+async def test_a_link_shows_only_its_own_organization(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member, headers = await _member(make_org_member, mint_token)
+    await api_client.post(
+        "/api/v1/documents",
+        headers=headers,
+        **_upload(kind="insurance", title="Van A", valid_until="2027-03-31"),
+    )
+    other, other_headers = await _member(make_org_member, mint_token)
+    token = _token((await api_client.post("/api/v1/calendar-feed", headers=other_headers)).json()["url"])
+    body = (await api_client.get(f"/api/v1/public/calendar-feeds/{token}")).text
+    assert _events(body) == [] and "Van A" not in body
+
+
+@requires_database
+async def test_the_token_table_cannot_be_read_and_feeds_cannot_be_deleted(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member, headers = await _member(make_org_member, mint_token)
+    await api_client.post("/api/v1/calendar-feed", headers=headers)
+    engine = create_async_engine(get_settings().database_url)
+    try:
+        async with engine.connect() as connection:
+            with pytest.raises(DBAPIError, match="permission denied"):
+                async with connection.begin():
+                    await connection.execute(text("SELECT * FROM calendar_feed_tokens"))
+            with pytest.raises(DBAPIError, match="permission denied"):
+                async with connection.begin():
+                    await connection.execute(
+                        text("SELECT set_config('app.current_org_id', :org, true)"),
+                        {"org": str(member["org_id"])},
+                    )
+                    await connection.execute(text("DELETE FROM calendar_feeds"))
+            with pytest.raises(DBAPIError, match="permission denied"):
+                async with connection.begin():
+                    await connection.execute(
+                        text("SELECT set_config('app.current_org_id', :org, true)"),
+                        {"org": str(member["org_id"])},
+                    )
+                    await connection.execute(text("UPDATE calendar_feeds SET user_id = user_id"))
+    finally:
+        await engine.dispose()

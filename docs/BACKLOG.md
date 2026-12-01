@@ -136,9 +136,14 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
 - **Documents** (PROJECT_SPEC.md §16) - uploaded documents done
   (docs/adr/0012-documents.md). Still open: one list with generated
   documents (quote/invoice/report PDFs), virus scanning of uploads.
-  Reminders before expiry: calendar file and planned-date check done
-  (docs/adr/0017-expiry-calendar.md); reminders sent by the platform itself
-  wait for e-mail sending.
+  Reminders before expiry: calendar subscription link, one-off download and
+  planned-date check done (docs/adr/0017-expiry-calendar.md); reminders sent
+  by the platform itself wait for e-mail sending.
+- **Directe agendakoppeling (Google/Microsoft, OAuth)** - kerstvakantie.
+  Afspraken direct in de agenda schrijven in plaats van een abonnementslink.
+  Nodig: Google Cloud-project met verificatie voor agendatoegang,
+  Microsoft-app-registratie, platform online met eigen domein, versleutelde
+  opslag van tokens per gebruiker. Zie docs/adr/0017-expiry-calendar.md.
 - ~~**Eerste upload als eerste minuut**~~ - done (docs/adr/0014-intake-summary.md).
 - **Compliance-laag** (PROJECT_SPEC.md §6, §7) - checklist per opdracht gebouwd
   (docs/adr/0013-compliance-checklist.md), register in

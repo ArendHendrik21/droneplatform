@@ -804,3 +804,17 @@ export interface AttentionResponse {
   jobs: { job_id: string; open_count: number; open_labels: string[] }[];
   jobs_not_evaluated: number;
 }
+
+// --- calendar subscription link (docs/adr/0017-expiry-calendar.md) ---
+
+export interface CalendarFeedStatus {
+  active: boolean;
+  created_at: string | null;
+  last_fetched_at: string | null;
+  fetch_count: number;
+}
+
+export interface CalendarFeedCreated {
+  url: string;
+  created_at: string;
+}
