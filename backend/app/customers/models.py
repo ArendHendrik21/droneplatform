@@ -16,3 +16,5 @@ class Customer(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin, Base
     billing_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
     billing_country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
     vat_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Language new customer reports start in (docs/adr/0020); null: Dutch.
+    report_language: Mapped[str | None] = mapped_column(String(2), nullable=True)

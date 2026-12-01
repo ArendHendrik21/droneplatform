@@ -36,9 +36,17 @@ describe("updateCustomer", () => {
           billing_city: null,
           billing_country_code: null,
           vat_number: null,
+          report_language: null,
         }),
       })
     );
+  });
+
+  it("sends the chosen report language", async () => {
+    backendFetchMock.mockResolvedValue({});
+    await updateCustomer("cust-1", formDataWith({ name: "Azienda", report_language: "it" }));
+    const body = JSON.parse(backendFetchMock.mock.calls[0][1].body);
+    expect(body.report_language).toBe("it");
   });
 
   it("rejects a blank name", async () => {

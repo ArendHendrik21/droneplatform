@@ -54,6 +54,8 @@ class CustomerReport(UUIDPrimaryKeyMixin, TimestampMixin, OrganizationOwnedMixin
 
     excluded_sections: Mapped[list] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
     operator_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The language this version is written in (docs/adr/0020).
+    language: Mapped[str] = mapped_column(String(2), nullable=False, default="nl", server_default="nl")
 
     snapshot: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     snapshot_schema_version: Mapped[int | None] = mapped_column(Integer, nullable=True)

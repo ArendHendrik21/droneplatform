@@ -8,6 +8,7 @@ import {
   formatPercentNl,
   recordDisplayRows,
   reportPayloadFromForm,
+  translator,
 } from "./reports";
 import type { ReportSnapshot } from "./types";
 
@@ -26,7 +27,14 @@ describe("reportPayloadFromForm", () => {
         { section: "data_quality", reason: null },
       ],
       operator_note: "Slootkant overgeslagen.",
+      language: null,
     });
+  });
+
+  it("sends the chosen language", () => {
+    const fd = new FormData();
+    fd.set("language", "de");
+    expect(reportPayloadFromForm(fd).language).toBe("de");
   });
 
   it("sends no note when it is blank", () => {
@@ -94,5 +102,20 @@ describe("recordDisplayRows", () => {
     expect(byLabel["Starttijd"].value).toBe("08:30 (Europe/Amsterdam)");
     expect(byLabel["Toelatingsnummer"].value).toBeNull();
     expect(byLabel["Gewas"].value).toBeNull();
+  });
+});
+
+describe("report language", () => {
+  it("translates by the Dutch text and fills in values", () => {
+    const t = translator({ "Opdracht {reference}": "Incarico {reference}" });
+    expect(t("Opdracht {reference}", { reference: "A-1" })).toBe("Incarico A-1");
+    expect(t("Dekking")).toBe("Dekking");
+  });
+
+  it("formats dates and numbers as the PDF does", () => {
+    expect(formatDateNl("2026-06-14", "de")).toBe("14.06.2026");
+    expect(formatDateNl("2026-06-14", "it")).toBe("14/06/2026");
+    expect(formatHaNl(24_000, "en")).toBe("2.40 ha");
+    expect(formatHaNl(24_000, "it")).toBe("2,40 ha");
   });
 });

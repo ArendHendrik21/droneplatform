@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { REPORT_SECTIONS, REPORT_STATUS_LABEL } from "@/lib/reports";
-import type { CustomerReportSummary } from "@/lib/types";
+import { REPORT_LANGUAGES, type CustomerReportSummary, type ReportLanguage } from "@/lib/types";
 import { createCustomerReport, type ReportFormState } from "./reportActions";
 
 const POLL_INTERVAL_MS = 3000;
@@ -16,9 +16,12 @@ const initialState: ReportFormState = { error: null, requestedVersion: null };
 export default function CustomerReportsSection({
   jobId,
   reports,
+  defaultLanguage = "nl",
 }: {
   jobId: string;
   reports: CustomerReportSummary[];
+  // The customer's report language (docs/adr/0020-report-languages.md).
+  defaultLanguage?: ReportLanguage;
 }) {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(createCustomerReport.bind(null, jobId), initialState);
@@ -38,8 +41,9 @@ export default function CustomerReportsSection({
     <section id="reports" className="scroll-mt-6">
       <h2 className="section-title">Customer report</h2>
       <p className="mt-1 text-sm text-muted">
-        A report for the grower, in Dutch, made from this job&apos;s current data. Each report is a
-        new version and never changes afterwards. Sections you leave out are named in the report.
+        A report for the grower, made from this job&apos;s current data, in Dutch, English, Italian or
+        German. Each report is a new version and never changes afterwards. Sections you leave out are
+        named in the report.
       </p>
 
       {reports.length > 0 && (
@@ -59,6 +63,7 @@ export default function CustomerReportsSection({
                 </p>
                 <p className="text-xs text-muted">
                   {new Date(report.created_at).toLocaleString()}
+                  {` · ${REPORT_LANGUAGES.find((l) => l.value === report.language)?.label ?? report.language}`}
                   {report.excluded_sections.length > 0 &&
                     ` · left out: ${report.excluded_sections
                       .map((e) => REPORT_SECTIONS.find((s) => s.key === e.section)?.label ?? e.section)
@@ -113,6 +118,16 @@ export default function CustomerReportsSection({
             ))}
           </ul>
         </fieldset>
+        <label className="block text-sm text-muted">
+          Language
+          <select name="language" defaultValue={defaultLanguage} className="mt-1 block field">
+            {REPORT_LANGUAGES.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="block text-sm text-muted">
           Note to the grower (optional, printed as your own words)
           <textarea

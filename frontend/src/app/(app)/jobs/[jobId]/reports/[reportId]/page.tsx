@@ -13,29 +13,43 @@ import {
   formatLitresNl,
   formatPercentNl,
   recordDisplayRows,
+  translator,
+  type ReportTexts,
 } from "@/lib/reports";
-import type { CustomerReportDetail, ReportDelivery, ReportSnapshot } from "@/lib/types";
+import type { CustomerReportDetail, ReportDelivery, ReportLanguage, ReportSnapshot } from "@/lib/types";
 import DeliveriesSection from "./DeliveriesSection";
 
 // Web preview of a frozen customer report: the same snapshot the PDF was
 // rendered from (docs/adr/0007-customer-report.md), so the two cannot differ.
-// The content is the grower's report, in Dutch.
+// The content is the grower's report, in the report's own language
+// (docs/adr/0020-report-languages.md); labels are written here in Dutch and
+// translated with the backend's catalog.
 
-function Value({ text, missing = UNAVAILABLE }: { text: string | null | undefined; missing?: string }) {
+type Translate = ReturnType<typeof translator>;
+
+function Value({ text, missing }: { text: string | null | undefined; missing: string }) {
   if (text === null || text === undefined || text === "") {
     return <span className="italic text-faint">{missing}</span>;
   }
   return <>{text}</>;
 }
 
-function KeyValues({ rows, missing }: { rows: [string, string | null | undefined][]; missing?: string }) {
+function KeyValues({
+  rows,
+  missing,
+  t,
+}: {
+  rows: [string, string | null | undefined][];
+  missing?: string;
+  t: Translate;
+}) {
   return (
     <dl className="divide-y divide-rule border-y border-rule text-sm">
       {rows.map(([label, value]) => (
         <div key={label} className="grid grid-cols-3 gap-4 py-1.5">
-          <dt className="font-medium text-ink">{label}</dt>
+          <dt className="font-medium text-ink">{t(label)}</dt>
           <dd className="col-span-2 text-ink">
-            <Value text={value} missing={missing} />
+            <Value text={value} missing={missing ?? t(UNAVAILABLE)} />
           </dd>
         </div>
       ))}
@@ -55,28 +69,36 @@ function asCollection(map: unknown): FeatureCollection {
 function Coverage({
   section,
   marks,
+  t,
+  lang,
 }: {
   section: ReportSnapshot["sections"]["coverage"];
   marks: unknown[];
+  t: Translate;
+  lang: ReportLanguage;
 }) {
   const base = asCollection(section.map);
   const map: FeatureCollection = { type: "FeatureCollection", features: [...base.features, ...(marks as FeatureCollection["features"])] };
   return (
     <>
-      <Heading>Dekking</Heading>
+      <Heading>{t("Dekking")}</Heading>
       {section.covered_m2 === undefined ? (
-        <p className="text-sm text-ink">{section.status_text ?? "De dekking is niet berekend."}</p>
+        <p className="text-sm text-ink">{section.status_text ?? t("De dekking is niet berekend.")}</p>
       ) : (
         <KeyValues
+          t={t}
           rows={[
-            ["Perceeloppervlak", formatHaNl(section.parcel_area_m2)],
+            ["Perceeloppervlak", formatHaNl(section.parcel_area_m2, lang)],
             [
               "Behandeld binnen perceel",
-              `${formatHaNl(section.covered_m2)} (${formatPercentNl(section.coverage_percentage)} van het perceel)`,
+              t("{covered} ({percent} van het perceel)", {
+                covered: formatHaNl(section.covered_m2, lang) ?? "",
+                percent: formatPercentNl(section.coverage_percentage, lang) ?? "",
+              }),
             ],
-            ["Niet behandeld binnen perceel", formatHaNl(section.uncovered_m2)],
-            ["Behandeld buiten perceel", formatHaNl(section.sprayed_outside_m2)],
-            ["Meer dan eens behandeld", formatHaNl(section.overlap_m2)],
+            ["Niet behandeld binnen perceel", formatHaNl(section.uncovered_m2, lang)],
+            ["Behandeld buiten perceel", formatHaNl(section.sprayed_outside_m2, lang)],
+            ["Meer dan eens behandeld", formatHaNl(section.overlap_m2, lang)],
             ["Toepassingsvluchten", String(section.application_flight_count ?? "")],
           ]}
         />
@@ -88,8 +110,12 @@ function Coverage({
       )}
       {section.covered_m2 !== undefined && (
         <p className="mt-2 text-xs text-muted">
-          {section.method} Rekenstelsel {section.calculation_crs}, methode versie {section.algorithm_version},
-          perceelgrens versie {section.boundary_version}.
+          {t("{method} Rekenstelsel {crs}, methode versie {algorithm}, perceelgrens versie {boundary}.", {
+            method: section.method ?? "",
+            crs: section.calculation_crs ?? "",
+            algorithm: section.algorithm_version ?? "",
+            boundary: section.boundary_version ?? "",
+          })}
         </p>
       )}
     </>
@@ -128,7 +154,12 @@ export default async function ReportPreviewPage({
     );
   }
 
-  const deliveries = await backendFetch<ReportDelivery[]>(`/api/v1/reports/${reportId}/deliveries`);
+  const lang: ReportLanguage = snapshot.language ?? "nl";
+  const [deliveries, texts] = await Promise.all([
+    backendFetch<ReportDelivery[]>(`/api/v1/reports/${reportId}/deliveries`),
+    lang === "nl" ? Promise.resolve({} as ReportTexts) : backendFetch<ReportTexts>(`/api/v1/report-texts/${lang}`),
+  ]);
+  const t = translator(texts);
   const { job, sections } = snapshot;
   const flights = sections.flights;
   const field = sections.field;
@@ -160,36 +191,44 @@ export default async function ReportPreviewPage({
 
       <h2 className="mt-8 text-sm font-semibold text-ink">The report</h2>
       <article className="mt-2 rounded-md border border-rule bg-white p-8">
-        <h1 className="text-2xl font-bold text-ink">Behandelrapport</h1>
-        <p className="mb-4 text-muted">Opdracht {job.reference}</p>
+        <h1 className="text-2xl font-bold text-ink">{t("Behandelrapport")}</h1>
+        <p className="mb-4 text-muted">{t("Opdracht {reference}", { reference: job.reference })}</p>
         <KeyValues
+          t={t}
           rows={[
             ["Opdrachtgever", job.customer_name],
             ["Perceel", job.property_name],
             ["Dienst", job.service_requested],
-            ["Geplande datum", formatDateNl(job.planned_date)],
-            ["Uitgevoerd op", flightDates(snapshot)],
+            ["Geplande datum", formatDateNl(job.planned_date, lang)],
+            ["Uitgevoerd op", flightDates(snapshot, texts)],
             ["Uitvoerder", snapshot.organization.name],
-            ["Rapport", `versie ${snapshot.version}, opgesteld ${snapshot.generated_at_local}`],
+            [
+              "Rapport",
+              t("versie {version}, opgesteld {when}", {
+                version: snapshot.version,
+                when: snapshot.generated_at_local,
+              }),
+            ],
           ]}
         />
 
-        {sections.coverage.included && <Coverage section={sections.coverage} marks={marks} />}
+        {sections.coverage.included && <Coverage section={sections.coverage} marks={marks} t={t} lang={lang} />}
 
         {field.included && (
           <>
-            <Heading>Perceel</Heading>
+            <Heading>{t("Perceel")}</Heading>
             <KeyValues
+              t={t}
               rows={[
                 ["Naam", field.property_name],
                 ["Perceelreferentie", field.parcel_reference],
-                ["Oppervlakte volgens perceelgrens", formatHaNl(field.boundary?.area_m2)],
+                ["Oppervlakte volgens perceelgrens", formatHaNl(field.boundary?.area_m2, lang)],
                 [
                   "Herkomst perceelgrens",
                   field.boundary
                     ? `${field.boundary.source_label}${
                         field.boundary.source_reference ? ` (${field.boundary.source_reference})` : ""
-                      }, versie ${field.boundary.version}`
+                      }${t(", versie {version}", { version: field.boundary.version })}`
                     : null,
                 ],
               ]}
@@ -204,9 +243,9 @@ export default async function ReportPreviewPage({
 
         {observationsSection?.included && (
           <>
-            <Heading>Waarnemingen</Heading>
+            <Heading>{t("Waarnemingen")}</Heading>
             {!observationsSection.items || observationsSection.items.length === 0 ? (
-              <p className="text-sm text-ink">Bij deze opdracht zijn geen waarnemingen vastgelegd.</p>
+              <p className="text-sm text-ink">{t("Bij deze opdracht zijn geen waarnemingen vastgelegd.")}</p>
             ) : (
               <>
                 <p className="mb-2 text-xs text-muted">{observationsSection.note}</p>
@@ -215,7 +254,7 @@ export default async function ReportPreviewPage({
                     <tr>
                       {["Nr.", "Gezien op", "Soort", "Ernst", "Omschrijving"].map((h) => (
                         <th key={h} className="px-2 py-1.5 font-normal">
-                          {h}
+                          {t(h)}
                         </th>
                       ))}
                     </tr>
@@ -225,7 +264,7 @@ export default async function ReportPreviewPage({
                       <tr key={item.number}>
                         <td className="px-2 py-1.5 align-top">{item.number}</td>
                         <td className="px-2 py-1.5 align-top">
-                          {formatDateNl(item.local_date)} {item.local_time}
+                          {formatDateNl(item.local_date, lang)} {item.local_time}
                         </td>
                         <td className="px-2 py-1.5 align-top">{item.category_label}</td>
                         <td className="px-2 py-1.5 align-top">{item.severity_label}</td>
@@ -233,7 +272,7 @@ export default async function ReportPreviewPage({
                           {item.description}
                           {item.photos && item.photos.length > 0 && (
                             <span className="block text-xs text-muted">
-                              {item.photos.length === 1 ? "1 foto" : `${item.photos.length} foto's`} in de pdf
+                              {item.photos.length === 1 ? "1 photo" : `${item.photos.length} photos`} in the PDF
                             </span>
                           )}
                         </td>
@@ -248,16 +287,16 @@ export default async function ReportPreviewPage({
 
         {flights.included && flights.items && flights.totals && (
           <>
-            <Heading>Vluchten</Heading>
+            <Heading>{t("Vluchten")}</Heading>
             {flights.items.length === 0 ? (
-              <p className="text-sm text-ink">Er zijn geen vluchten aan deze opdracht gekoppeld.</p>
+              <p className="text-sm text-ink">{t("Er zijn geen vluchten aan deze opdracht gekoppeld.")}</p>
             ) : (
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-rule text-xs text-muted">
                   <tr>
                     {["Datum", "Tijd", "Soort", "Toestel", "Duur", "Oppervlak", "Volume"].map((h) => (
                       <th key={h} className="px-2 py-1.5 font-semibold">
-                        {h}
+                        {t(h)}
                       </th>
                     ))}
                   </tr>
@@ -266,7 +305,7 @@ export default async function ReportPreviewPage({
                   {flights.items.map((item) => (
                     <tr key={item.flight_id}>
                       <td className="px-2 py-1.5">
-                        <Value text={formatDateNl(item.local_date)} />
+                        <Value text={formatDateNl(item.local_date, lang)} missing={t(UNAVAILABLE)} />
                       </td>
                       <td className="px-2 py-1.5">
                         <Value
@@ -277,20 +316,24 @@ export default async function ReportPreviewPage({
                                 }`
                               : null
                           }
+                          missing={t(UNAVAILABLE)}
                         />
                       </td>
                       <td className="px-2 py-1.5">{item.flight_type_label}</td>
                       <td className="px-2 py-1.5">
-                        <Value text={item.aircraft} />
+                        <Value text={item.aircraft} missing={t(UNAVAILABLE)} />
                       </td>
                       <td className="px-2 py-1.5">
-                        <Value text={formatDurationNl(item.duration_seconds)} />
+                        <Value text={formatDurationNl(item.duration_seconds, t)} missing={t(UNAVAILABLE)} />
                       </td>
                       <td className="px-2 py-1.5">
-                        <Value text={formatHaNl(item.covered_area_m2)} />
+                        <Value text={formatHaNl(item.covered_area_m2, lang)} missing={t(UNAVAILABLE)} />
                       </td>
                       <td className="px-2 py-1.5">
-                        <Value text={formatLitresNl(item.application_volume_liters)} />
+                        <Value
+                          text={formatLitresNl(item.application_volume_liters, lang)}
+                          missing={t(UNAVAILABLE)}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -299,7 +342,7 @@ export default async function ReportPreviewPage({
             )}
             {flights.items.some((i) => i.time_source === "file_name_unverified") && (
               <p className="mt-2 text-xs text-muted">
-                * Tijd uit de bestandsnaam van de drone; de tijdzone daarvan is niet bevestigd.
+                {t(" * Tijd uit de bestandsnaam van de drone; de tijdzone daarvan is niet bevestigd.").trim()}
               </p>
             )}
           </>
@@ -307,31 +350,33 @@ export default async function ReportPreviewPage({
 
         {application.included && (
           <>
-            <Heading>Registratie gewasbescherming</Heading>
+            <Heading>{t("Registratie gewasbescherming")}</Heading>
             {!application.records || application.records.length === 0 ? (
-              <p className="text-sm text-ink">Voor deze opdracht is geen registratie vastgelegd.</p>
+              <p className="text-sm text-ink">{t("Voor deze opdracht is geen registratie vastgelegd.")}</p>
             ) : (
               <>
                 <p className="mb-2 text-xs text-muted">{application.note}</p>
                 {application.records.map((record, index) => (
                   <div key={record.record_id} className="mb-4">
                     {application.records!.length > 1 && (
-                      <h3 className="mb-1 text-sm font-semibold text-ink">Registratie {index + 1}</h3>
+                      <h3 className="mb-1 text-sm font-semibold text-ink">
+                        {t("Registratie {index}", { index: index + 1 })}
+                      </h3>
                     )}
                     <table className="w-full text-left text-sm">
                       <thead className="border-b border-rule text-xs text-muted">
                         <tr>
-                          <th className="px-2 py-1.5 font-semibold">Gegeven</th>
-                          <th className="px-2 py-1.5 font-semibold">Waarde</th>
-                          <th className="px-2 py-1.5 font-semibold">Herkomst</th>
+                          <th className="px-2 py-1.5 font-semibold">{t("Gegeven")}</th>
+                          <th className="px-2 py-1.5 font-semibold">{t("Waarde")}</th>
+                          <th className="px-2 py-1.5 font-semibold">{t("Herkomst")}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-rule">
-                        {recordDisplayRows(record).map((row) => (
+                        {recordDisplayRows(record, texts, lang).map((row) => (
                           <tr key={row.label}>
                             <td className="px-2 py-1.5 font-medium">{row.label}</td>
                             <td className="px-2 py-1.5">
-                              <Value text={row.value} missing={NOT_FILLED} />
+                              <Value text={row.value} missing={t(NOT_FILLED)} />
                             </td>
                             <td className="px-2 py-1.5 text-muted">{row.origin}</td>
                           </tr>
@@ -347,14 +392,14 @@ export default async function ReportPreviewPage({
 
         {snapshot.operator_note && (
           <>
-            <Heading>Opmerking van de uitvoerder</Heading>
+            <Heading>{t("Opmerking van de uitvoerder")}</Heading>
             <p className="text-sm whitespace-pre-line text-ink">{snapshot.operator_note}</p>
-            <p className="mt-1 text-xs text-muted">Deze tekst is door de uitvoerder zelf geschreven.</p>
+            <p className="mt-1 text-xs text-muted">{t("Deze tekst is door de uitvoerder zelf geschreven.")}</p>
           </>
         )}
 
         {(quality.included || snapshot.excluded_sections.length > 0) && (
-          <Heading>Datakwaliteit en beperkingen</Heading>
+          <Heading>{t("Datakwaliteit en beperkingen")}</Heading>
         )}
         {quality.included &&
           (quality.items && quality.items.length > 0 ? (
@@ -364,12 +409,13 @@ export default async function ReportPreviewPage({
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-ink">Geen meldingen bij de gegevens van deze opdracht.</p>
+            <p className="text-sm text-ink">{t("Geen meldingen bij de gegevens van deze opdracht.")}</p>
           ))}
         {snapshot.excluded_sections.length > 0 && (
           <p className="mt-2 text-sm text-ink">
-            Op verzoek van de uitvoerder niet in dit rapport opgenomen:{" "}
-            {snapshot.excluded_sections.map((e) => e.title).join(", ")}.
+            {t("Op verzoek van de uitvoerder niet in dit rapport opgenomen: {titles}.", {
+              titles: snapshot.excluded_sections.map((e) => e.title).join(", "),
+            })}
           </p>
         )}
 

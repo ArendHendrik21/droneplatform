@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.audit.models import AuditLogEntry
 from app.config.settings import get_settings
 from app.processing.tasks import _run_flight_parse
+from app.reports import i18n
 from app.reports.models import CustomerReport
 from app.reports.tasks import _run_report_generate
 from app.users.models import OrganizationRole
@@ -282,3 +283,48 @@ async def test_validation_and_access(api_client: httpx.AsyncClient, mint_token, 
     assert (
         await api_client.get(f"/api/v1/jobs/{job_id}/reports", headers=customer_headers)
     ).status_code == 403
+
+
+async def test_report_language_follows_the_customer_unless_chosen(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    member, headers = await _member(make_org_member, mint_token)
+    job_id = await _job_with_flights(api_client, headers, member)
+    job = (await api_client.get(f"/api/v1/jobs/{job_id}", headers=headers)).json()
+    patched = await api_client.patch(
+        f"/api/v1/customers/{job['customer_id']}", json={"report_language": "it"}, headers=headers
+    )
+    assert patched.status_code == 200 and patched.json()["report_language"] == "it"
+    assert (
+        await api_client.patch(
+            f"/api/v1/customers/{job['customer_id']}", json={"report_language": "fr"}, headers=headers
+        )
+    ).status_code == 422
+
+    italian = (await api_client.post(f"/api/v1/jobs/{job_id}/reports", json={}, headers=headers)).json()
+    assert italian["language"] == "it"
+    await _run_report_generate(uuid.UUID(italian["id"]), member["org_id"])
+    detail = (await api_client.get(f"/api/v1/reports/{italian['id']}", headers=headers)).json()
+    assert detail["snapshot"]["language"] == "it"
+    assert detail["snapshot"]["sections"]["flights"]["items"][0]["flight_type_label"] == "Applicazione"
+    pdf = (await api_client.get(f"/api/v1/reports/{italian['id']}/pdf", headers=headers)).content
+    text_ = _pdf_text(pdf)
+    assert "Rapporto di trattamento" in text_ and "Committente" in text_
+
+    german = (
+        await api_client.post(f"/api/v1/jobs/{job_id}/reports", json={"language": "de"}, headers=headers)
+    ).json()
+    assert german["language"] == "de" and german["version"] == 2
+    await _run_report_generate(uuid.UUID(german["id"]), member["org_id"])
+    pdf = (await api_client.get(f"/api/v1/reports/{german['id']}/pdf", headers=headers)).content
+    assert "Behandlungsbericht" in _pdf_text(pdf)
+
+
+async def test_texts_endpoint_gives_the_catalog_in_one_language(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    _, headers = await _member(make_org_member, mint_token)
+    italian = (await api_client.get("/api/v1/report-texts/it", headers=headers)).json()
+    assert italian["Dekking"] == "Copertura" and len(italian) == len(i18n.CATALOG)
+    assert (await api_client.get("/api/v1/report-texts/nl", headers=headers)).json() == {}
+    assert (await api_client.get("/api/v1/report-texts/fr", headers=headers)).status_code == 404

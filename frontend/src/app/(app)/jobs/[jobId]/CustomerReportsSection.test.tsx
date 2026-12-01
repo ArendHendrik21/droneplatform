@@ -16,6 +16,7 @@ function report(overrides: Partial<CustomerReportSummary>): CustomerReportSummar
     status: "ready",
     excluded_sections: [],
     operator_note: null,
+    language: "nl",
     created_at: "2026-11-30T10:00:00Z",
     created_by_user_id: null,
     generated_at: "2026-11-30T10:00:05Z",
@@ -59,5 +60,17 @@ describe("CustomerReportsSection", () => {
     vi.advanceTimersByTime(3100);
     expect(refresh).toHaveBeenCalled();
     vi.useRealTimers();
+  });
+
+  it("starts in the customer's report language and names the language of each version", () => {
+    render(
+      <CustomerReportsSection
+        jobId="job-1"
+        reports={[report({ language: "it" })]}
+        defaultLanguage="it"
+      />
+    );
+    expect(screen.getByText(/Italiano/, { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Language")).toHaveValue("it");
   });
 });
