@@ -25,7 +25,7 @@ export default function CompletionSection({ jobId, completion }: { jobId: string
   const earlier = completion.history.filter((h) => h.reopened_at !== null);
 
   return (
-    <section>
+    <section id="completion" className="scroll-mt-6">
       <h2 className="section-title">
         {current ? `Completed ${formatDay(current.completed_at)}` : "Completion"}
       </h2>

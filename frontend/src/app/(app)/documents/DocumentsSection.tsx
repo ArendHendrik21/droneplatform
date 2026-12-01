@@ -146,7 +146,7 @@ export default function DocumentsSection({
   today: string;
 }) {
   return (
-    <section>
+    <section id="documents" className="scroll-mt-6">
       <h2 className="section-title">{title}</h2>
       {intro && <p className="mt-1 max-w-xl text-sm text-muted">{intro}</p>}
       {documents.length === 0 ? (

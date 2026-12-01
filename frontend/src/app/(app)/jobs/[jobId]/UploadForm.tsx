@@ -15,6 +15,7 @@ export default function UploadForm({ jobId }: { jobId: string }) {
         type="file"
         name="file"
         accept=".kml,.kmz,.xlsx"
+        multiple
         required
         className="text-sm text-ink file:mr-3 file:rounded-md file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:text-sm"
       />
@@ -23,10 +24,10 @@ export default function UploadForm({ jobId }: { jobId: string }) {
         disabled={pending}
         className="btn"
       >
-        {pending ? "Uploading..." : "Upload file"}
+        {pending ? "Uploading..." : "Upload files"}
       </button>
 
-      {state.error && <p className="text-sm text-danger">{state.error}</p>}
+      {state.error && <p className="whitespace-pre-line text-sm text-danger">{state.error}</p>}
       {state.warnings.map((w) => (
         <p key={w} className="text-sm text-warn">
           {w}

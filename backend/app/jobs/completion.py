@@ -279,7 +279,7 @@ async def _compliance(session: AsyncSession, job: Job) -> Check:
     label = "Compliance checklist"
     checklist = await compliance.build(session, job)
     if checklist.missing:
-        return Check("compliance", label, CheckState.OPEN, "; ".join(checklist.missing))
+        return Check("compliance", label, CheckState.OPEN, ". ".join(checklist.missing) + ".")
     gaps = []
     if not checklist.country_covered:
         country = (checklist.location_code or "").split("-", 1)[0]

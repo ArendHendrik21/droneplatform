@@ -42,7 +42,7 @@ export default function ObservationsSection({
   const proposals = observations.filter((o) => o.status === "proposed");
 
   return (
-    <section>
+    <section id="observations" className="scroll-mt-6">
       <h2 className="section-title">Observations</h2>
       {propertyId === null ? (
         <p className="meta section-body">Link a property to this job to record what you see on the parcel.</p>
