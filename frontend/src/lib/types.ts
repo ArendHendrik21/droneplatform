@@ -818,3 +818,20 @@ export interface CalendarFeedCreated {
   url: string;
   created_at: string;
 }
+
+// --- job dossier (docs/adr/0018-job-dossier.md) ---
+
+export type JobFileKind = "flight_source" | "document" | "observation_photo" | "report" | "quote" | "invoice";
+
+export interface JobFile {
+  kind: JobFileKind;
+  id: string;
+  label: string;
+  filename: string;
+  sha256: string;
+  size_bytes: number | null;
+  created_at: string;
+  state: "current" | "superseded" | "withdrawn" | string;
+  note: string | null;
+  href: string;
+}

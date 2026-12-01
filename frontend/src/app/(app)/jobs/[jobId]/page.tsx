@@ -15,6 +15,7 @@ import type {
   StoredDocument,
   ComplianceChecklist,
   ObservationPhoto,
+  JobFile,
   Job,
   Observation,
   Organization,
@@ -32,6 +33,7 @@ import CommercialSection from "./CommercialSection";
 import CompletionSection from "./CompletionSection";
 import ComplianceSection from "./ComplianceSection";
 import DocumentsSection from "../../documents/DocumentsSection";
+import DossierSection from "./DossierSection";
 import { JOB_KINDS } from "@/lib/documents";
 
 export default async function JobDetailPage({
@@ -65,6 +67,7 @@ export default async function JobDetailPage({
     documents,
     compliance,
     observationPhotos,
+    files,
   ] = await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
@@ -79,6 +82,7 @@ export default async function JobDetailPage({
       backendFetch<StoredDocument[]>(`/api/v1/documents?job_id=${jobId}`),
       backendFetch<ComplianceChecklist>(`/api/v1/jobs/${jobId}/compliance`),
       backendFetch<ObservationPhoto[]>(`/api/v1/jobs/${jobId}/observation-photos`),
+      backendFetch<JobFile[]>(`/api/v1/jobs/${jobId}/files`),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -317,6 +321,8 @@ export default async function JobDetailPage({
         kinds={JOB_KINDS}
         today={new Date().toISOString().slice(0, 10)}
       />
+
+      <DossierSection jobId={jobId} files={files} />
 
       <CompletionSection jobId={jobId} completion={completion} />
     </div>
