@@ -1,15 +1,17 @@
 import { backendFetch } from "@/lib/backend";
 import { ORGANIZATION_KINDS } from "@/lib/documents";
-import type { Organization, StoredDocument } from "@/lib/types";
+import type { CalendarFeedStatus, Organization, StoredDocument } from "@/lib/types";
 import DocumentsSection from "../documents/DocumentsSection";
+import CalendarSection from "./CalendarSection";
 import TimeZoneForm from "./TimeZoneForm";
 import BillingForm from "./BillingForm";
 import UasRegistrationForm from "./UasRegistrationForm";
 
 export default async function SettingsPage() {
-  const [organization, documents] = await Promise.all([
+  const [organization, documents, calendarFeed] = await Promise.all([
     backendFetch<Organization>("/api/v1/organization"),
     backendFetch<StoredDocument[]>("/api/v1/documents?scope=organization"),
+    backendFetch<CalendarFeedStatus>("/api/v1/calendar-feed"),
   ]);
   const today = new Date().toISOString().slice(0, 10);
   return (
@@ -67,12 +69,14 @@ export default async function SettingsPage() {
 
       <DocumentsSection
         title="Permits, certificates and insurance"
-        intro="Operator registration, authorizations, pilot and user certificates, insurance and subsidy decisions. Completing a job shows any that were not valid on its flight days."
+        intro="Operator registration, authorizations, pilot and user certificates, insurance and subsidy decisions. A job shows any that are not valid on its planned date or flight days."
         documents={documents}
         target={{ path: "/settings" }}
         kinds={ORGANIZATION_KINDS}
         today={today}
       />
+
+      <CalendarSection status={calendarFeed} />
     </div>
   );
 }

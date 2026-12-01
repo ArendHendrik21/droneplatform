@@ -10,6 +10,7 @@ from sqlalchemy import text
 
 from app.api.v1.application_records import router as application_records_router
 from app.api.v1.attention import router as attention_router
+from app.api.v1.calendar_feeds import router as calendar_feeds_router
 from app.api.v1.commercial import router as commercial_router
 from app.api.v1.compliance import router as compliance_router
 from app.api.v1.customers import router as customers_router
@@ -120,3 +121,4 @@ app.include_router(compliance_router, prefix="/api/v1")
 app.include_router(intake_router, prefix="/api/v1")
 app.include_router(observation_photos_router, prefix="/api/v1")
 app.include_router(attention_router, prefix="/api/v1")
+app.include_router(calendar_feeds_router, prefix="/api/v1")

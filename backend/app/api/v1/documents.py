@@ -20,7 +20,7 @@ from app.audit.service import record_audit_event
 from app.auth.context import RequestContext
 from app.auth.dependencies import require_staff_role
 from app.customers.models import Customer
-from app.documents import service
+from app.documents import calendar, service
 from app.documents.models import Document, DocumentKind
 from app.jobs.models import Job
 from app.shared.db import get_db_session
@@ -240,6 +240,19 @@ async def list_documents(
         query = query.where(Document.superseded_by_id.is_(None), Document.withdrawn_at.is_(None))
     rows = (await session.execute(query.order_by(Document.created_at.desc()))).scalars().all()
     return [_response(d) for d in rows]
+
+
+@router.get("/documents/calendar.ics")
+async def document_expiry_calendar(
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """The expiry calendar as a one-off download (docs/adr/0017-expiry-calendar.md)."""
+    return Response(
+        content=await calendar.expiry_calendar(session, context.organization_id),
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="document-expiry.ics"'},
+    )
 
 
 @router.get("/documents/{document_id}", response_model=DocumentResponse)
