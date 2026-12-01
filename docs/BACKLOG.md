@@ -119,9 +119,8 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   saying of what. If it should be the product quantity, it is dose × area
   (or tank-mix share × liquid), entered or calculated - not measured. Ask
   operators which one they and their customers mean (ADR 0005, correction).
-- **Job completion** - an Application record with `missing_fields` is a
-  natural completion warning (PROJECT_SPEC.md §18); wire it in once the
-  completion workflow exists.
+- ~~**Job completion**~~ - an Application record with `missing_fields` is an
+  open completion point naming the fields (docs/adr/0015-attention.md).
 - ~~**Observation photos**~~ - done (docs/adr/0016-observation-photos.md).
   Still open: photos in the customer report, thumbnails.
 - **Members directory** - show who signed an observation or report by name;

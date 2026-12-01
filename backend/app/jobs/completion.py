@@ -23,6 +23,7 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application_records import service as application_records
 from app.application_records.models import ApplicationRecord
 from app.commercial import service as commercial
 from app.commercial.models import Invoice, InvoiceStatus, Quote, QuoteStatus
@@ -104,14 +105,29 @@ async def _application_record(session: AsyncSession, job: Job) -> Check:
         )
     ).scalar_one()
     records = (
-        await session.execute(
-            select(func.count())
-            .select_from(ApplicationRecord)
-            .where(ApplicationRecord.job_id == job.id, ApplicationRecord.voided_at.is_(None))
+        (
+            await session.execute(
+                select(ApplicationRecord).where(
+                    ApplicationRecord.job_id == job.id, ApplicationRecord.voided_at.is_(None)
+                )
+            )
         )
-    ).scalar_one()
+        .scalars()
+        .all()
+    )
     if records:
-        return Check("application_record", label, CheckState.DONE, _n(records, "record"))
+        # A record that lacks Annex fields is not complete (docs/BACKLOG.md).
+        missing = sorted({field for r in records for field in application_records.completeness(r)[0]})
+        if missing:
+            incomplete = sum(1 for r in records if application_records.completeness(r)[0])
+            fields = ", ".join(f.replace("_", " ") for f in missing)
+            return Check(
+                "application_record",
+                label,
+                CheckState.OPEN,
+                f"{_n(incomplete, 'record')} with missing fields: {fields}",
+            )
+        return Check("application_record", label, CheckState.DONE, _n(len(records), "record"))
     if not has_application:
         return Check("application_record", label, CheckState.NOT_APPLICABLE, "No application flights")
     # Whether this application needs a record depends on what was applied;

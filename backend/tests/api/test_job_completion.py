@@ -111,6 +111,18 @@ async def test_flown_and_invoiced_job_reports_flights_application_record_and_are
     assert states["flights"][0] == "done" and "application" in states["flights"][1]
     assert states["application_record"] == ("open", "No application record on this job")
 
+    # A record that lacks Annex fields stays an open point, naming them.
+    await api_client.post(
+        f"/api/v1/jobs/{job_id}/application-records",
+        json={"product_name": "Example Fungicide", "crop_name": "Winter wheat"},
+        headers=headers,
+    )
+    record_state, record_text = _states(
+        (await api_client.get(f"/api/v1/jobs/{job_id}/completion", headers=headers)).json()
+    )["application_record"]
+    assert record_state == "open" and record_text.startswith("1 record with missing fields: ")
+    assert "authorisation number" in record_text
+
     quote = (
         await api_client.post(f"/api/v1/jobs/{job_id}/quotes", json={"lines": [AREA_LINE]}, headers=headers)
     ).json()
