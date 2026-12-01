@@ -3,6 +3,8 @@
 same codebase/image.
 """
 
+import sys
+
 from celery import Celery
 
 from app.config.settings import get_settings
@@ -23,6 +25,10 @@ celery_app.conf.update(
     task_track_started=True,
     worker_prefetch_multiplier=1,
     task_acks_late=True,
+    # Celery's default prefork pool does not work on Windows (child processes
+    # lose their handles: "WinError 5/6"). Development there runs one task at
+    # a time in the worker process itself; Linux deployments keep prefork.
+    worker_pool="solo" if sys.platform == "win32" else "prefork",
 )
 
 celery_app.autodiscover_tasks(["app.processing", "app.reports", "app.commercial"])
