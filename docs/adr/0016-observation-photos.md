@@ -28,10 +28,22 @@ part of a finding, for the operator and for the customer.
 - On the job page each observation shows its photos with time and distance;
   on a phone the file picker offers the camera.
 
+## In the customer report
+
+Snapshot schema 3 lists, per signed observation, its current (not withdrawn)
+photos: id, SHA-256, caption, EXIF time as written in the photo (no zone, not
+converted) and distance to the recorded spot. A photo withdrawn later stays in
+a report already made; a new version leaves it out.
+
+The worker loads each original from storage and checks it against the
+checksum in the snapshot before it goes into the PDF. A photo that is missing
+or does not match is not left out silently: the PDF names it as not available,
+with the start of its checksum. In the PDF the photo is turned upright from
+its EXIF orientation and scaled down to at most 1600 px as JPEG; the original
+stays unchanged in storage. The report page in the app shows how many photos
+each observation has in the PDF.
+
 ## Not done here
 
-- Photos in the customer report (snapshot and PDF): the report freezes what
-  it contains, so this needs the report snapshot to reference photo
-  checksums (ADR 0007). Next step.
 - Thumbnails; the browser scales the original.
 - Removing EXIF location before sharing outside the organization.

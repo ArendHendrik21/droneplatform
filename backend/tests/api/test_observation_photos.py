@@ -148,3 +148,76 @@ async def test_upload_list_download_caption_and_withdraw(
                         )
     finally:
         await engine.dispose()
+
+
+async def test_current_photos_reach_the_customer_report(
+    api_client: httpx.AsyncClient, mint_token, make_org_member
+) -> None:
+    from pypdf import PdfReader
+
+    from app.reports.tasks import _run_report_generate
+
+    member, headers = await _member(make_org_member, mint_token)
+    property_id = await _property(api_client, headers)
+    job_id = (
+        await api_client.post(
+            "/api/v1/jobs", json={"reference": "Foto's", "property_id": property_id}, headers=headers
+        )
+    ).json()["id"]
+    observation = (
+        await api_client.post("/api/v1/observations", json=_body(property_id, job_id=job_id), headers=headers)
+    ).json()
+    url = f"/api/v1/observations/{observation['id']}/photos"
+    near = jpeg(52.5481, 5.7351)
+    kept = (
+        await api_client.post(
+            url, files={"file": ("a.jpg", near, "image/jpeg")}, data={"caption": "Meeldauw"}, headers=headers
+        )
+    ).json()
+    dropped = (
+        await api_client.post(url, files={"file": ("b.jpg", jpeg(taken=None), "image/jpeg")}, headers=headers)
+    ).json()
+    await api_client.post(
+        f"/api/v1/observation-photos/{dropped['id']}/withdraw", json={"reason": "Dubbel"}, headers=headers
+    )
+
+    created = (await api_client.post(f"/api/v1/jobs/{job_id}/reports", json={}, headers=headers)).json()
+    await _run_report_generate(uuid.UUID(created["id"]), member["org_id"])
+    report = (await api_client.get(f"/api/v1/reports/{created['id']}", headers=headers)).json()
+    assert report["snapshot"]["schema_version"] == 3
+    [item] = report["snapshot"]["sections"]["observations"]["items"]
+    assert [p["photo_id"] for p in item["photos"]] == [kept["id"]]
+    [photo] = item["photos"]
+    assert photo["sha256"] == hashlib.sha256(near).hexdigest()
+    assert photo["caption"] == "Meeldauw" and photo["taken_local"] == "01-06-2026 10:15"
+    assert 5 < photo["distance_m"] < 20
+
+    pdf = (await api_client.get(f"/api/v1/reports/{created['id']}/pdf", headers=headers)).content
+    reader = PdfReader(io.BytesIO(pdf))
+    text_ = "\n".join(page.extract_text() for page in reader.pages)
+    assert "Foto's bij de waarnemingen" in text_ and "Meeldauw" in text_
+    assert sum(len(page.images) for page in reader.pages) == 1
+
+
+def test_photo_missing_or_with_a_wrong_checksum_is_left_out() -> None:
+    from app.reports.tasks import _load_photos
+
+    good, bad = jpeg(), jpeg(taken=None)
+
+    from botocore.exceptions import ClientError
+
+    class Storage:
+        def download(self, *, key: str) -> bytes:
+            if key == "gone":
+                raise ClientError({"Error": {"Code": "NoSuchKey"}}, "GetObject")
+            if key == "down":
+                raise ClientError({"Error": {"Code": "SlowDown"}}, "GetObject")
+            return {"good": good, "bad": b"replaced"}[key]
+
+    loaded = _load_photos(
+        Storage(),
+        {"g" * 64: "gone", hashlib.sha256(good).hexdigest(): "good", hashlib.sha256(bad).hexdigest(): "bad"},
+    )
+    assert loaded == {hashlib.sha256(good).hexdigest(): good}
+    with pytest.raises(ClientError):
+        _load_photos(Storage(), {"d" * 64: "down"})

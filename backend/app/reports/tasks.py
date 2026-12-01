@@ -12,9 +12,12 @@ import uuid
 from datetime import UTC, datetime
 
 import structlog
+from botocore.exceptions import ClientError
+from sqlalchemy import select
 
 from app.audit.service import record_audit_event
 from app.jobs.models import Job
+from app.observations.photos import ObservationPhoto
 from app.organizations.models import Organization
 from app.processing import service as processing_service
 from app.processing.models import ProcessingRunStatus
@@ -34,6 +37,50 @@ def report_filename(job_reference: str, version: int) -> str:
     only, so it is safe in a Content-Disposition header and a storage key."""
     slug = re.sub(r"[^A-Za-z0-9]+", "-", job_reference).strip("-")[:60] or "opdracht"
     return f"behandelrapport-{slug}-v{version}.pdf"
+
+
+def _snapshot_photo_ids(snapshot: dict) -> list[uuid.UUID]:
+    return [
+        uuid.UUID(photo["photo_id"])
+        for item in snapshot.get("sections", {}).get("observations", {}).get("items", [])
+        for photo in item.get("photos", [])
+    ]
+
+
+async def _photo_storage_keys(session, snapshot: dict) -> dict[str, str]:
+    """SHA-256 -> storage key for the photos the snapshot names."""
+    ids = _snapshot_photo_ids(snapshot)
+    if not ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(ObservationPhoto.sha256_checksum, ObservationPhoto.storage_key).where(
+                ObservationPhoto.id.in_(ids)
+            )
+        )
+    ).all()
+    return {sha: key for sha, key in rows}
+
+
+def _load_photos(storage: StorageService, keys: dict[str, str]) -> dict[str, bytes]:
+    """Original bytes, each checked against its SHA-256; one that does not
+    match is left out and the PDF names it as not available (docs/adr/0016)."""
+    photos = {}
+    for sha, key in keys.items():
+        try:
+            content = storage.download(key=key)
+        except ClientError as exc:
+            # A missing object is reported in the PDF; any other storage error
+            # fails the run, so a report is not made short of photos by accident.
+            if exc.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
+                raise
+            logger.warning("report_photo_missing", sha256=sha)
+            continue
+        if hashlib.sha256(content).hexdigest() != sha:
+            logger.warning("report_photo_checksum_mismatch", sha256=sha)
+            continue
+        photos[sha] = content
+    return photos
 
 
 async def _run_report_generate(report_id: uuid.UUID, organization_id: uuid.UUID) -> None:
@@ -67,10 +114,11 @@ async def _run_report_generate(report_id: uuid.UUID, organization_id: uuid.UUID)
                 generated_at=generated_at,
             )
             filename = report_filename(job.reference, report.version)
+            photo_keys = await _photo_storage_keys(session, snapshot)
 
-        pdf = render_report_pdf(snapshot)
-        digest = hashlib.sha256(pdf).hexdigest()
         storage = StorageService()
+        pdf = render_report_pdf(snapshot, _load_photos(storage, photo_keys))
+        digest = hashlib.sha256(pdf).hexdigest()
         key = storage.generate_storage_key(
             organization_id=organization_id, category="reports", filename=filename
         )

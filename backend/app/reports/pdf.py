@@ -17,6 +17,8 @@ import math
 from collections.abc import Iterable
 from xml.sax.saxutils import escape
 
+from PIL import Image as PILImage
+from PIL import ImageOps
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
@@ -33,6 +35,7 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+from reportlab.platypus import Image as FlowImage
 from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
@@ -574,7 +577,63 @@ def _application(section: dict) -> list:
     return story
 
 
-def _observations(section: dict) -> list:
+PHOTO_MAX_EDGE_PX = 1600
+PHOTO_WIDTH = 80 * mm
+PHOTO_MAX_HEIGHT = 70 * mm
+
+
+def prepare_photo(content: bytes) -> tuple[bytes, int, int]:
+    """Upright, RGB, at most PHOTO_MAX_EDGE_PX on the long edge, as JPEG.
+    Deterministic for the same input (docs/adr/0016)."""
+    with PILImage.open(io.BytesIO(content)) as image:
+        upright = ImageOps.exif_transpose(image).convert("RGB")
+        upright.thumbnail((PHOTO_MAX_EDGE_PX, PHOTO_MAX_EDGE_PX))
+        out = io.BytesIO()
+        upright.save(out, format="JPEG", quality=82, optimize=False)
+        return out.getvalue(), upright.width, upright.height
+
+
+def _photo_caption(number: int, photo: dict) -> str:
+    parts = [f"Nr. {number}"]
+    if photo.get("caption"):
+        parts.append(photo["caption"])
+    if photo.get("taken_local"):
+        parts.append(f"gemaakt {photo['taken_local']}")
+    if photo.get("distance_m") is not None:
+        parts.append(f"{photo['distance_m']} m van de vastgelegde plek")
+    return " · ".join(parts)
+
+
+def _observation_photos(items: list, photos: dict[str, bytes] | None) -> list:
+    story: list = []
+    for item in items:
+        for photo in item.get("photos", []):
+            prepared = (photos or {}).get(photo["sha256"])
+            block: list = []
+            if prepared is None:
+                block.append(
+                    _p(
+                        f"{_photo_caption(item['number'], photo)}: foto niet beschikbaar "
+                        f"(controlegetal {photo['sha256'][:12]}…).",
+                        "small",
+                    )
+                )
+            else:
+                data, width, height = prepare_photo(prepared)
+                scale = min(PHOTO_WIDTH / width, PHOTO_MAX_HEIGHT / height)
+                block.append(
+                    FlowImage(io.BytesIO(data), width=width * scale, height=height * scale, hAlign="LEFT")
+                )
+                block.append(_p(_photo_caption(item["number"], photo), "small"))
+            block.append(Spacer(1, 3 * mm))
+            story.append(KeepTogether(block))
+    if story:
+        story.insert(0, Spacer(1, 3 * mm))
+        story.insert(1, Paragraph("<b>Foto's bij de waarnemingen</b>", STYLES["body"]))
+    return story
+
+
+def _observations(section: dict, photos: dict[str, bytes] | None = None) -> list:
     story: list = [_p("Waarnemingen", "h2")]
     items = section["items"]
     if not items:
@@ -599,6 +658,7 @@ def _observations(section: dict) -> list:
             [10 * mm, 28 * mm, 24 * mm, 16 * mm, 92 * mm],
         )
     )
+    story.extend(_observation_photos(items, photos))
     return story
 
 
@@ -657,7 +717,9 @@ def _numbered_canvas(snapshot: dict) -> type[Canvas]:
     return _Numbered
 
 
-def render_report_pdf(snapshot: dict) -> bytes:
+def render_report_pdf(snapshot: dict, photos: dict[str, bytes] | None = None) -> bytes:
+    """photos: original photo bytes by SHA-256, checked by the caller; a photo
+    in the snapshot without bytes is named as not available."""
     sections = snapshot["sections"]
     story: list = _header(snapshot)
 
@@ -670,7 +732,7 @@ def render_report_pdf(snapshot: dict) -> bytes:
     if field.get("included"):
         story.extend(_field(field, draw_map=not coverage.get("included"), extra=marks))
     if observations.get("included"):
-        story.extend(_observations(observations))
+        story.extend(_observations(observations, photos))
     if sections.get("flights", {}).get("included"):
         story.extend(_flights(sections["flights"]))
     if sections.get("application", {}).get("included"):
