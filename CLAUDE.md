@@ -56,7 +56,7 @@ the API and Celery worker run natively via `uv run`.
 docker compose up -d                                  # Postgres+PostGIS, Redis, MinIO
 cd backend && uv sync && uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
-uv run celery -A app.worker worker --loglevel=info     # separate terminal
+uv run celery -A app.worker worker --loglevel=info     # separate terminal; solo pool on Windows
 cd frontend && npm install && npm run dev
 ```
 

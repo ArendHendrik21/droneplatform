@@ -105,7 +105,7 @@ uv run python scripts/seed_demo_data.py --org-slug demo --user-id <uuid> --parce
 
 ```bash
 uv run uvicorn app.main:app --reload
-uv run celery -A app.worker worker --loglevel=info   # separate terminal
+uv run celery -A app.worker worker --loglevel=info   # separate terminal; solo pool on Windows (app/worker.py)
 ```
 
 API docs at `http://localhost:8000/docs` (development only - disabled when
