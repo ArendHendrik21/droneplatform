@@ -25,6 +25,7 @@ from app.flights.normalization.models import (  # noqa: F401
 )
 from app.jobs.models import Job, JobCompletion  # noqa: F401
 from app.observations.models import Observation  # noqa: F401
+from app.observations.photos import ObservationPhoto  # noqa: F401
 from app.organizations.models import Organization  # noqa: F401
 from app.processing.models import ProcessingRun  # noqa: F401
 from app.properties.models import Property  # noqa: F401

@@ -14,6 +14,7 @@ import type {
   JobCompletion,
   StoredDocument,
   ComplianceChecklist,
+  ObservationPhoto,
   Job,
   Observation,
   Organization,
@@ -63,6 +64,7 @@ export default async function JobDetailPage({
     completion,
     documents,
     compliance,
+    observationPhotos,
   ] = await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
@@ -76,6 +78,7 @@ export default async function JobDetailPage({
       backendFetch<JobCompletion>(`/api/v1/jobs/${jobId}/completion`),
       backendFetch<StoredDocument[]>(`/api/v1/documents?job_id=${jobId}`),
       backendFetch<ComplianceChecklist>(`/api/v1/jobs/${jobId}/compliance`),
+      backendFetch<ObservationPhoto[]>(`/api/v1/jobs/${jobId}/observation-photos`),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -261,6 +264,7 @@ export default async function JobDetailPage({
         propertyId={job.property_id}
         observations={observations}
         boundary={boundaryFeature}
+        photos={observationPhotos}
       />
 
       <ApplicationRecordsSection

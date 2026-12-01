@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { Observation } from "@/lib/types";
 
 const reviewObservation = vi.fn();
+vi.mock("./photoActions", () => ({
+  uploadObservationPhoto: vi.fn(async () => ({ error: null })),
+  withdrawObservationPhoto: vi.fn(async () => ({ error: null })),
+}));
 vi.mock("./observationActions", () => ({ recordObservation: vi.fn(), reviewObservation }));
 // MapLibre needs WebGL; the picker is covered by the map layer tests.
 vi.mock("@/components/LocationPicker", () => ({ default: () => <div data-testid="picker" /> }));

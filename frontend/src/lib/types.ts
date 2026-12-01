@@ -757,3 +757,25 @@ export interface IntakeSummary {
   };
   open_points: { code: string; label: string; text: string }[];
 }
+
+// Photos on an observation (docs/adr/0016-observation-photos.md).
+export interface ObservationPhoto {
+  id: string;
+  observation_id: string;
+  original_filename: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256_checksum: string;
+  width_px: number | null;
+  height_px: number | null;
+  taken_at: string | null; // EXIF local time, no zone
+  exif_latitude: number | null;
+  exif_longitude: number | null;
+  distance_to_observation_m: number | null;
+  far_from_spot: boolean;
+  caption: string | null;
+  uploaded_by_user_id: string | null;
+  created_at: string;
+  withdrawn_at: string | null;
+  withdrawn_reason: string | null;
+}
