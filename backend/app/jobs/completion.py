@@ -273,6 +273,11 @@ async def _documents(session: AsyncSession, job: Job) -> Check:
     )
     if not documents:
         return Check("documents", label, CheckState.NOT_APPLICABLE, "None recorded for the organization")
+    on_days = "on every flight day"
+    if not days and job.planned_date is not None:
+        # Nothing flown yet: check against the planned date, so a permit or
+        # insurance that runs out before the work shows up beforehand.
+        days, note, on_days = [job.planned_date], "", f"on the planned date {job.planned_date.isoformat()}"
     if not days:
         return Check("documents", label, CheckState.NOT_APPLICABLE, "No flight dates to check them against")
     problems = []
@@ -284,11 +289,10 @@ async def _documents(session: AsyncSession, job: Job) -> Check:
             problems.append(f"{name} valid from {document.valid_from.isoformat()}")
     if problems:
         return Check(
-            "documents", label, CheckState.OPEN, f"Not valid on every flight day: {'; '.join(problems)}{note}"
+            "documents", label, CheckState.OPEN, f"Not valid {on_days}: {'; '.join(problems)}{note}"
         )
-    return Check(
-        "documents", label, CheckState.DONE, f"{_n(len(documents), 'document')} valid on the flight days"
-    )
+    valid_on = "on the flight days" if on_days == "on every flight day" else on_days
+    return Check("documents", label, CheckState.DONE, f"{_n(len(documents), 'document')} valid {valid_on}")
 
 
 async def _compliance(session: AsyncSession, job: Job) -> Check:

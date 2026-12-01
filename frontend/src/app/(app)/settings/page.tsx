@@ -67,7 +67,8 @@ export default async function SettingsPage() {
 
       <DocumentsSection
         title="Permits, certificates and insurance"
-        intro="Operator registration, authorizations, pilot and user certificates, insurance and subsidy decisions. Completing a job shows any that were not valid on its flight days."
+        intro="Operator registration, authorizations, pilot and user certificates, insurance and subsidy decisions. A job shows any that are not valid on its planned date or flight days."
+        calendarLink
         documents={documents}
         target={{ path: "/settings" }}
         kinds={ORGANIZATION_KINDS}
