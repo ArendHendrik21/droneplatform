@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,6 +13,7 @@ class CustomerCreateRequest(BaseModel):
     billing_city: str | None = Field(default=None, max_length=100)
     billing_country_code: str | None = Field(default=None, min_length=2, max_length=2)
     vat_number: str | None = Field(default=None, max_length=20)
+    report_language: Literal["nl", "en", "it", "de"] | None = None
 
 
 class CustomerUpdateRequest(BaseModel):
@@ -28,6 +30,7 @@ class CustomerUpdateRequest(BaseModel):
     billing_city: str | None = Field(default=None, max_length=100)
     billing_country_code: str | None = Field(default=None, min_length=2, max_length=2)
     vat_number: str | None = Field(default=None, max_length=20)
+    report_language: Literal["nl", "en", "it", "de"] | None = None
 
 
 class CustomerResponse(BaseModel):
@@ -42,3 +45,4 @@ class CustomerResponse(BaseModel):
     billing_city: str | None = None
     billing_country_code: str | None = None
     vat_number: str | None = None
+    report_language: str | None = None

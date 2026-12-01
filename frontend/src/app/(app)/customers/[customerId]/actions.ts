@@ -17,10 +17,13 @@ export async function updateCustomer(customerId: string, formData: FormData) {
     )
   );
 
+  // Language new customer reports start in (docs/adr/0020-report-languages.md).
+  const report_language = String(formData.get("report_language") ?? "").trim() || null;
+
   await backendFetch(`/api/v1/customers/${customerId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, contact_email, contact_phone, ...billing }),
+    body: JSON.stringify({ name, contact_email, contact_phone, ...billing, report_language }),
   });
 
   revalidatePath(`/customers/${customerId}`);

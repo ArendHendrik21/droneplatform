@@ -36,11 +36,14 @@ from app.observations.models import SIGNED_FINDINGS, Observation
 from app.observations.photos import ObservationPhoto
 from app.organizations.models import Organization
 from app.properties.models import Property
+from app.reports import i18n
+from app.reports.i18n import T
 from app.reports.models import ReportSection
 
 # 2: adds the observations section (docs/adr/0009-observations.md).
 # 3: observation items list their photos by checksum (docs/adr/0016).
-SNAPSHOT_SCHEMA_VERSION = 3
+# 4: "language"; texts and dates in that language (docs/adr/0020).
+SNAPSHOT_SCHEMA_VERSION = 4
 
 SECTION_TITLES: dict[str, str] = {
     ReportSection.OBSERVATIONS.value: "Waarnemingen",
@@ -135,7 +138,7 @@ OBSERVATION_CATEGORY_LABELS: dict[str, str] = {
     "other": "Overig",
 }
 
-OBSERVATION_SEVERITY_LABELS: dict[str, str] = {"low": "Laag", "medium": "Middel", "high": "Hoog"}
+OBSERVATION_SEVERITY_LABELS: dict[str, str] = {"low": "Laag", "medium": "Middel_severity", "high": "Hoog"}
 
 BOUNDARY_SOURCE_LABELS: dict[str, str] = {
     "drawn": "Ingetekend door uitvoerder",
@@ -154,23 +157,28 @@ NOT_IN_CUSTOMER_REPORT: frozenset[str] = frozenset(
 )
 
 
+def _label(labels: dict[str, str], key: str) -> str:
+    """A label in the report's language; an unknown key is shown as it is."""
+    return T(labels[key]) if key in labels else key
+
+
 def warning_code(raw: str) -> str:
     """Normalize a stored warning ("code: detail" or "code") to its code."""
     return raw.split(":", 1)[0].strip()
 
 
 def flight_warning_text(code: str) -> str:
-    """Dutch text for a flight quality warning code; unknown codes are shown
+    """Text for a flight quality warning code, in the report's language; unknown codes are shown
     as they are rather than dropped (a limitation is never silently lost)."""
     if code in _FLIGHT_WARNING_TEXT:
-        return _FLIGHT_WARNING_TEXT[code]
+        return T(_FLIGHT_WARNING_TEXT[code])
     if code.startswith("duration_unavailable"):
-        return "De vluchtduur is niet beschikbaar: start- of eindtijd ontbreekt."
+        return T("De vluchtduur is niet beschikbaar: start- of eindtijd ontbreekt.")
     if code.startswith("unparseable_"):
-        return f"Een waarde in het bronbestand kon niet worden gelezen ({code})."
+        return T("Een waarde in het bronbestand kon niet worden gelezen ({code}).", code=code)
     if code.startswith("excel_row_"):
-        return f"Melding uit het takenrapport ({code})."
-    return f"Overige melding in de vluchtgegevens ({code})."
+        return T("Melding uit het takenrapport ({code}).", code=code)
+    return T("Overige melding in de vluchtgegevens ({code}).", code=code)
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,9 +250,7 @@ async def _flights_section(session: AsyncSession, job: Job, zone: ZoneInfo) -> t
             {
                 "flight_id": str(flight.id),
                 "flight_type": flight.flight_type.value,
-                "flight_type_label": FLIGHT_TYPE_LABELS.get(
-                    flight.flight_type.value, flight.flight_type.value
-                ),
+                "flight_type_label": _label(FLIGHT_TYPE_LABELS, flight.flight_type.value),
                 "started_at": _iso(flight.started_at),
                 "ended_at": _iso(flight.ended_at),
                 "local_date": local_date,
@@ -312,7 +318,9 @@ async def build_snapshot(
         flights_section if ReportSection.FLIGHTS.value not in excluded else {"included": False}
     )
     if not flights:
-        quality.append({"code": "no_flights", "text": "Er zijn geen vluchten aan deze opdracht gekoppeld."})
+        quality.append(
+            {"code": "no_flights", "text": T("Er zijn geen vluchten aan deze opdracht gekoppeld.")}
+        )
     # One line per kind of warning, saying how many flights it concerns -
     # not one line per flight per warning.
     by_code: dict[str, list[dict]] = {}
@@ -326,15 +334,14 @@ async def build_snapshot(
     for code, affected in by_code.items():
         if len(affected) == 1:
             only = affected[0]
-            when = "onbekend tijdstip"
+            when = T("onbekend tijdstip")
             if only["local_date"] and only["local_start"]:
-                year, month, day = only["local_date"].split("-")
-                when = f"{day}-{month}-{year} {only['local_start']}"
-            prefix = f"Vlucht {when}"
+                when = f"{i18n.fmt_date(only['local_date'])} {only['local_start']}"
+            prefix = T("Vlucht {when}", when=when)
         elif len(affected) == len(flights):
-            prefix = "Alle vluchten" if len(flights) > 2 else "Beide vluchten"
+            prefix = T("Alle vluchten") if len(flights) > 2 else T("Beide vluchten")
         else:
-            prefix = f"{len(affected)} van {len(flights)} vluchten"
+            prefix = T("{n} van {total} vluchten", n=len(affected), total=len(flights))
         quality.append(
             {
                 "code": code,
@@ -365,9 +372,7 @@ async def build_snapshot(
             field["boundary"] = {
                 "version": boundary.version,
                 "source_type": boundary.source_type.value,
-                "source_label": BOUNDARY_SOURCE_LABELS.get(
-                    boundary.source_type.value, boundary.source_type.value
-                ),
+                "source_label": _label(BOUNDARY_SOURCE_LABELS, boundary.source_type.value),
                 "source_reference": boundary.source_reference,
                 "area_m2": _float(boundary.area_m2),
                 "recorded_at": _iso(boundary.created_at),
@@ -375,7 +380,9 @@ async def build_snapshot(
             }
         sections[ReportSection.FIELD.value] = field
 
-    coverage_text = _COVERAGE_STATUS_TEXT.get(coverage.status)
+    coverage_text = (
+        T(_COVERAGE_STATUS_TEXT[coverage.status]) if coverage.status in _COVERAGE_STATUS_TEXT else None
+    )
     if coverage_text:
         quality.append({"code": f"coverage_{coverage.status.value}", "text": coverage_text})
     result = coverage.result
@@ -384,11 +391,21 @@ async def build_snapshot(
             if code == "flights_without_coverage":
                 n = len(result.flights_without_coverage)
                 text = (
-                    f"{n} toepassingsvlucht{'en' if n != 1 else ''} zonder berekende dekking; "
-                    "deze tellen niet mee in de dekking."
+                    T(
+                        "{n} toepassingsvlucht zonder berekende dekking; deze telt niet mee in de dekking.",
+                        n=n,
+                    )
+                    if n == 1
+                    else T(
+                        "{n} toepassingsvluchten zonder berekende dekking; "
+                        "deze tellen niet mee in de dekking.",
+                        n=n,
+                    )
                 )
+            elif code in _COVERAGE_WARNING_TEXT:
+                text = T(_COVERAGE_WARNING_TEXT[code])
             else:
-                text = _COVERAGE_WARNING_TEXT.get(code, f"Melding bij de dekking: {code}.")
+                text = T("Melding bij de dekking: {code}.", code=code)
             quality.append({"code": code, "text": text})
 
     if ReportSection.COVERAGE.value in excluded:
@@ -398,7 +415,7 @@ async def build_snapshot(
             "included": True,
             "status": coverage.status.value,
             "status_text": coverage_text,
-            "method": COVERAGE_METHOD,
+            "method": T(COVERAGE_METHOD),
             "application_flight_count": coverage.application_flight_count,
             "boundary_version": boundary.version if boundary is not None else None,
         }
@@ -466,10 +483,10 @@ async def build_snapshot(
                 rows.append(
                     {
                         "field": name,
-                        "label": RECORD_FIELD_LABELS.get(name, name),
+                        "label": _label(RECORD_FIELD_LABELS, name),
                         "value": _json_value(cell["value"]),
                         "origin": origin,
-                        "origin_label": ORIGIN_LABELS.get(origin, origin) if origin else None,
+                        "origin_label": _label(ORIGIN_LABELS, origin) if origin else None,
                     }
                 )
             entries.append(
@@ -479,7 +496,7 @@ async def build_snapshot(
                     "start_time_local": entry["start_time_local"],
                     "time_zone": entry["time_zone"],
                     "missing_fields": entry["missing_fields"],
-                    "missing_labels": [RECORD_FIELD_LABELS.get(f, f) for f in entry["missing_fields"]],
+                    "missing_labels": [_label(RECORD_FIELD_LABELS, f) for f in entry["missing_fields"]],
                 }
             )
             if entry["missing_fields"]:
@@ -487,16 +504,19 @@ async def build_snapshot(
                     {
                         "code": "application_record_incomplete",
                         "record_id": entry["record_id"],
-                        "text": "Registratie gewasbescherming niet volledig ingevuld: "
-                        + ", ".join(RECORD_FIELD_LABELS.get(f, f) for f in entry["missing_fields"])
-                        + ".",
+                        "text": T(
+                            "Registratie gewasbescherming niet volledig ingevuld: {fields}.",
+                            fields=", ".join(_label(RECORD_FIELD_LABELS, f) for f in entry["missing_fields"]),
+                        ),
                     }
                 )
         sections[ReportSection.APPLICATION.value] = {
             "included": True,
             "document": copy["document"],
-            "note": "Afschrift van de registratie (artikel 4 van Uitvoeringsverordening (EU) 2023/564). "
-            "Herkomst per waarde: uit vluchtgegevens, berekend, of ingevoerd door de uitvoerder.",
+            "note": T(
+                "Afschrift van de registratie (artikel 4 van Uitvoeringsverordening (EU) 2023/564). "
+                "Herkomst per waarde: uit vluchtgegevens, berekend, of ingevoerd door de uitvoerder."
+            ),
             "records": entries,
         }
 
@@ -540,7 +560,7 @@ async def build_snapshot(
                     "sha256": photo.sha256_checksum,
                     "caption": photo.caption,
                     # EXIF time as written in the photo: no zone, not converted.
-                    "taken_local": photo.taken_at.strftime("%d-%m-%Y %H:%M") if photo.taken_at else None,
+                    "taken_local": i18n.fmt_datetime(photo.taken_at) if photo.taken_at else None,
                     "distance_m": round(photo.distance_to_observation_m)
                     if photo.distance_to_observation_m is not None
                     else None,
@@ -558,29 +578,29 @@ async def build_snapshot(
                     "local_date": seen.date().isoformat(),
                     "local_time": seen.strftime("%H:%M"),
                     "category": observation.category.value,
-                    "category_label": OBSERVATION_CATEGORY_LABELS[observation.category.value],
+                    "category_label": T(OBSERVATION_CATEGORY_LABELS[observation.category.value]),
                     "severity": severity,
-                    "severity_label": OBSERVATION_SEVERITY_LABELS[severity] if severity else None,
+                    "severity_label": T(OBSERVATION_SEVERITY_LABELS[severity]) if severity else None,
                     "description": observation.description,
                     "status": observation.status.value,
-                    "signed_at_local": signed.strftime("%d-%m-%Y %H:%M") if signed else None,
-                    "feature": _feature(
-                        "observation", to_shape(observation.geometry), number=number
-                    ),
+                    "signed_at_local": i18n.fmt_datetime(signed) if signed else None,
+                    "feature": _feature("observation", to_shape(observation.geometry), number=number),
                     "photos": photos_by_observation.get(observation.id, []),
                 }
             )
         sections[ReportSection.OBSERVATIONS.value] = {
             "included": True,
-            "note": "Waarnemingen die de uitvoerder heeft vastgesteld en ondertekend. "
-            "Voorstellen die niet zijn beoordeeld, staan er niet in.",
+            "note": T(
+                "Waarnemingen die de uitvoerder heeft vastgesteld en ondertekend. "
+                "Voorstellen die niet zijn beoordeeld, staan er niet in."
+            ),
             "items": items,
         }
 
     excluded_entries = [
         {
             "section": e["section"],
-            "title": SECTION_TITLES.get(e["section"], e["section"]),
+            "title": _label(SECTION_TITLES, e["section"]),
         }
         for e in request.excluded_sections
     ]
@@ -597,7 +617,8 @@ async def build_snapshot(
         "report_id": str(request.report_id),
         "version": request.version,
         "generated_at": generated_at.isoformat(),
-        "generated_at_local": _local(generated_at, zone).strftime("%d-%m-%Y %H:%M"),
+        "generated_at_local": i18n.fmt_datetime(_local(generated_at, zone)),
+        "language": i18n.current(),
         "time_zone": organization.time_zone,
         "organization": {"name": organization.name},
         "job": {
@@ -617,5 +638,5 @@ async def build_snapshot(
         # The operator's reason stays internal, on the report row.
         "excluded_sections": excluded_entries,
         "operator_note": request.operator_note,
-        "disclaimer": DISCLAIMER,
+        "disclaimer": T(DISCLAIMER),
     }

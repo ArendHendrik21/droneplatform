@@ -32,7 +32,17 @@ export interface Customer {
   billing_city?: string | null;
   billing_country_code?: string | null;
   vat_number?: string | null;
+  report_language?: ReportLanguage | null;
 }
+
+// Languages of the customer report (docs/adr/0020-report-languages.md).
+export type ReportLanguage = "nl" | "en" | "it" | "de";
+export const REPORT_LANGUAGES: { value: ReportLanguage; label: string }[] = [
+  { value: "nl", label: "Nederlands" },
+  { value: "en", label: "English" },
+  { value: "it", label: "Italiano" },
+  { value: "de", label: "Deutsch" },
+];
 
 export type PropertyBoundarySource = "drawn" | "imported" | "derived_from_flight";
 
@@ -375,6 +385,7 @@ export interface CustomerReportSummary {
   status: CustomerReportStatus;
   excluded_sections: ExcludedSection[];
   operator_note: string | null;
+  language: ReportLanguage;
   created_at: string;
   created_by_user_id: string | null;
   generated_at: string | null;
@@ -417,6 +428,8 @@ export interface ReportRecordRow {
 
 export interface ReportSnapshot {
   schema_version: number;
+  // Schema 4 and later; earlier snapshots are Dutch.
+  language?: ReportLanguage;
   version: number;
   generated_at_local: string;
   time_zone: string;

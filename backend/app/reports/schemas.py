@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -16,6 +17,8 @@ class ExcludedSection(BaseModel):
 class CustomerReportCreateRequest(BaseModel):
     excluded_sections: list[ExcludedSection] = Field(default_factory=list)
     operator_note: str | None = Field(default=None, max_length=4000)
+    # Omitted: the customer's report language, else Dutch.
+    language: Literal["nl", "en", "it", "de"] | None = None
 
     @field_validator("excluded_sections")
     @classmethod
@@ -41,6 +44,7 @@ class CustomerReportSummary(BaseModel):
     status: CustomerReportStatus
     excluded_sections: list[ExcludedSection]
     operator_note: str | None
+    language: str
     created_at: datetime
     created_by_user_id: uuid.UUID | None
     generated_at: datetime | None

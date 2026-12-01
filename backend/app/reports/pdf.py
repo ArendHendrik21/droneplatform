@@ -41,7 +41,10 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 from app.geospatial.crs import reproject, select_calculation_crs
+from app.reports import i18n
+from app.reports.i18n import T
 
+# Texts are in Dutch here and shown in the snapshot's language (app.reports.i18n).
 UNAVAILABLE = "niet beschikbaar"
 NOT_FILLED = "niet ingevuld"
 
@@ -85,9 +88,14 @@ STYLES = {
 
 # --- formatting (Dutch conventions, SI stored -> presentation units) -------
 
+
 def _decimal(value: float, places: int) -> str:
     text = f"{value:,.{places}f}"
-    return text.replace(",", "\u0000").replace(".", ",").replace("\u0000", ".")
+    return (
+        text.replace(",", "\u0000")
+        .replace(".", i18n.decimal_separator())
+        .replace("\u0000", i18n.thousands_separator())
+    )
 
 
 def fmt_ha(m2: float | None) -> str | None:
@@ -109,28 +117,26 @@ def fmt_duration(seconds: float | None) -> str | None:
     hours, rest = divmod(total, 3600)
     minutes, secs = divmod(rest, 60)
     if hours:
-        return f"{hours} u {minutes:02d} min"
+        return T("{hours} u {minutes} min", hours=hours, minutes=f"{minutes:02d}")
     if minutes:
-        return f"{minutes} min {secs:02d} s"
+        return T("{minutes} min {seconds} s", minutes=minutes, seconds=f"{secs:02d}")
     return f"{secs} s"
 
 
 def fmt_date(iso: str | None) -> str | None:
-    if not iso:
-        return None
-    year, month, day = iso[:10].split("-")
-    return f"{day}-{month}-{year}"
+    return i18n.fmt_date(iso)
 
 
 def _number(value: object) -> str | None:
     if value is None:
         return None
     if isinstance(value, int | float):
-        return _decimal(float(value), 3).rstrip("0").rstrip(",")
+        return _decimal(float(value), 3).rstrip("0").rstrip(i18n.decimal_separator())
     return str(value)
 
 
 # --- small building blocks -------------------------------------------------
+
 
 def _p(text: str, style: str = "body") -> Paragraph:
     return Paragraph(escape(text), STYLES[style])
@@ -138,12 +144,12 @@ def _p(text: str, style: str = "body") -> Paragraph:
 
 def _value_cell(text: str | None, missing: str = UNAVAILABLE) -> Paragraph:
     if text is None or text == "":
-        return Paragraph(escape(missing), STYLES["cell_muted"])
+        return Paragraph(escape(T(missing) if missing else missing), STYLES["cell_muted"])
     return Paragraph(escape(text), STYLES["cell"])
 
 
 def _key_value_table(rows: Iterable[tuple[str, str | None]], *, missing: str = UNAVAILABLE) -> Table:
-    data = [[Paragraph(escape(k), STYLES["cell_head"]), _value_cell(v, missing)] for k, v in rows]
+    data = [[Paragraph(escape(T(k)), STYLES["cell_head"]), _value_cell(v, missing)] for k, v in rows]
     table = Table(data, colWidths=[55 * mm, 115 * mm], hAlign="LEFT")
     table.setStyle(
         TableStyle(
@@ -160,7 +166,7 @@ def _key_value_table(rows: Iterable[tuple[str, str | None]], *, missing: str = U
 
 
 def _grid_table(header: list[str], rows: list[list[Paragraph]], widths: list[float]) -> Table:
-    data = [[Paragraph(escape(h), STYLES["cell_head"]) for h in header], *rows]
+    data = [[Paragraph(escape(T(h)), STYLES["cell_head"]) for h in header], *rows]
     table = Table(data, colWidths=widths, hAlign="LEFT", repeatRows=1)
     table.setStyle(
         TableStyle(
@@ -179,6 +185,7 @@ def _grid_table(header: list[str], rows: list[list[Paragraph]], widths: list[flo
 
 
 # --- map -------------------------------------------------------------------
+
 
 def _nice_scale_length(span_m: float) -> float:
     target = span_m / 4
@@ -320,13 +327,13 @@ def _legend(layers: list[str]) -> list[Table]:
         else:
             swatch_style = [("BOX", (0, 0), (-1, -1), 1, style["marker"])]
         swatch.setStyle(TableStyle(swatch_style))
-        cells.extend([swatch, Paragraph(escape(style["label"]), STYLES["small"])])
+        cells.extend([swatch, Paragraph(escape(T(style["label"])), STYLES["small"])])
     # Wrap the legend over as many rows as the text width needs.
     rows: list[list] = [[]]
     widths_by_row: list[list[float]] = [[]]
     limit = 170 * mm
     for index, layer in enumerate(layers):
-        label_width = stringWidth(LAYER_STYLE[layer]["label"], "Helvetica", 8) + 6 * mm
+        label_width = stringWidth(T(LAYER_STYLE[layer]["label"]), "Helvetica", 8) + 6 * mm
         if widths_by_row[-1] and sum(widths_by_row[-1]) + 5 * mm + label_width > limit:
             rows.append([])
             widths_by_row.append([])
@@ -353,12 +360,12 @@ def _header(snapshot: dict) -> list:
     dates = None
     first, last = fmt_date(job["first_flight_date"]), fmt_date(job["last_flight_date"])
     if first and last:
-        dates = first if first == last else f"{first} t/m {last}"
+        dates = first if first == last else T("{first} t/m {last}", first=first, last=last)
         if job.get("flight_dates_from_file_name"):
-            dates += " (volgens bestandsnaam van de drone)"
+            dates += T(" (volgens bestandsnaam van de drone)")
     return [
-        _p("Behandelrapport", "title"),
-        _p(f"Opdracht {job['reference']}", "subtitle"),
+        _p(T("Behandelrapport"), "title"),
+        _p(T("Opdracht {reference}", reference=job["reference"]), "subtitle"),
         _key_value_table(
             [
                 ("Opdrachtgever", job["customer_name"]),
@@ -367,7 +374,14 @@ def _header(snapshot: dict) -> list:
                 ("Geplande datum", fmt_date(job["planned_date"])),
                 ("Uitgevoerd op", dates),
                 ("Uitvoerder", snapshot["organization"]["name"]),
-                ("Rapport", f"versie {snapshot['version']}, opgesteld {snapshot['generated_at_local']}"),
+                (
+                    "Rapport",
+                    T(
+                        "versie {version}, opgesteld {when}",
+                        version=snapshot["version"],
+                        when=snapshot["generated_at_local"],
+                    ),
+                ),
             ]
         ),
     ]
@@ -382,9 +396,9 @@ def _map_block(features: list[dict]) -> list:
 
 
 def _coverage(section: dict, extra: list[dict]) -> list:
-    story: list = [_p("Dekking", "h2")]
+    story: list = [_p(T("Dekking"), "h2")]
     if section.get("covered_m2") is None:
-        story.append(_p(section.get("status_text") or "De dekking is niet berekend."))
+        story.append(_p(section.get("status_text") or T("De dekking is niet berekend.")))
         story.extend(_map_block(section["map"]["features"] + extra))
         return story
     story.extend(_map_block(section["map"]["features"] + extra))
@@ -395,7 +409,10 @@ def _coverage(section: dict, extra: list[dict]) -> list:
         _key_value_table(
             [
                 ("Perceeloppervlak", fmt_ha(section["parcel_area_m2"])),
-                ("Behandeld binnen perceel", f"{covered} ({percent} van het perceel)"),
+                (
+                    "Behandeld binnen perceel",
+                    T("{covered} ({percent} van het perceel)", covered=covered, percent=percent),
+                ),
                 ("Niet behandeld binnen perceel", fmt_ha(section["uncovered_m2"])),
                 ("Behandeld buiten perceel", fmt_ha(section["sprayed_outside_m2"])),
                 ("Meer dan eens behandeld", fmt_ha(section["overlap_m2"])),
@@ -406,9 +423,13 @@ def _coverage(section: dict, extra: list[dict]) -> list:
     story.append(Spacer(1, 2 * mm))
     story.append(
         _p(
-            f"{section['method']} Rekenstelsel {section['calculation_crs']}, "
-            f"methode versie {section['algorithm_version']}, "
-            f"perceelgrens versie {section['boundary_version']}.",
+            T(
+                "{method} Rekenstelsel {crs}, methode versie {algorithm}, perceelgrens versie {boundary}.",
+                method=section["method"],
+                crs=section["calculation_crs"],
+                algorithm=section["algorithm_version"],
+                boundary=section["boundary_version"],
+            ),
             "small",
         )
     )
@@ -416,7 +437,7 @@ def _coverage(section: dict, extra: list[dict]) -> list:
 
 
 def _field(section: dict, *, draw_map: bool, extra: list[dict]) -> list:
-    story: list = [_p("Perceel", "h2")]
+    story: list = [_p(T("Perceel"), "h2")]
     boundary = section.get("boundary")
     rows = [
         ("Naam", section.get("property_name")),
@@ -427,7 +448,7 @@ def _field(section: dict, *, draw_map: bool, extra: list[dict]) -> list:
             (
                 f"{boundary['source_label']}"
                 + (f" ({boundary['source_reference']})" if boundary.get("source_reference") else "")
-                + f", versie {boundary['version']}"
+                + T(", versie {version}", version=boundary["version"])
             )
             if boundary
             else None,
@@ -441,10 +462,10 @@ def _field(section: dict, *, draw_map: bool, extra: list[dict]) -> list:
 
 
 def _flights(section: dict) -> list:
-    story: list = [_p("Vluchten", "h2")]
+    story: list = [_p(T("Vluchten"), "h2")]
     items = section["items"]
     if not items:
-        story.append(_p("Er zijn geen vluchten aan deze opdracht gekoppeld."))
+        story.append(_p(T("Er zijn geen vluchten aan deze opdracht gekoppeld.")))
         return story
     rows = []
     for item in items:
@@ -472,34 +493,38 @@ def _flights(section: dict) -> list:
         )
     )
     totals = section["totals"]
-    parts = [f"{totals['flight_count']} vlucht{'en' if totals['flight_count'] != 1 else ''}"]
+    count = totals["flight_count"]
+    parts = [T("{n} vlucht", n=count) if count == 1 else T("{n} vluchten", n=count)]
     if totals["total_duration_seconds"] is not None:
         duration = fmt_duration(totals["total_duration_seconds"])
         known = totals["duration_known_count"]
         parts.append(
-            f"totale duur {duration}"
+            T("totale duur {duration}", duration=duration)
             + (
                 ""
-                if known == totals["flight_count"]
-                else f" ({known} van {totals['flight_count']} vluchten met bekende duur)"
+                if known == count
+                else T(" ({known} van {total} vluchten met bekende duur)", known=known, total=count)
             )
         )
     if totals["total_application_volume_liters"] is not None:
         volume = fmt_litres(totals["total_application_volume_liters"])
         known = totals["volume_known_count"]
         parts.append(
-            f"totaal volume {volume}"
+            T("totaal volume {volume}", volume=volume)
             + (
                 ""
                 if known == totals["application_flight_count"]
-                else f" ({known} van {totals['application_flight_count']} "
-                "toepassingsvluchten met bekend volume)"
+                else T(
+                    " ({known} van {total} toepassingsvluchten met bekend volume)",
+                    known=known,
+                    total=totals["application_flight_count"],
+                )
             )
         )
     story.append(Spacer(1, 2 * mm))
-    footnote = "; ".join(parts) + ". Oppervlak per vlucht is berekend uit de vliegroute."
+    footnote = "; ".join(parts) + T(". Oppervlak per vlucht is berekend uit de vliegroute.")
     if any(i.get("time_source") == "file_name_unverified" for i in items):
-        footnote += " * Tijd uit de bestandsnaam van de drone; de tijdzone daarvan is niet bevestigd."
+        footnote += T(" * Tijd uit de bestandsnaam van de drone; de tijdzone daarvan is niet bevestigd.")
     story.append(_p(footnote, "small"))
     return story
 
@@ -529,7 +554,13 @@ def _record_rows(record: dict) -> list[tuple[str, str | None, str | None]]:
     area_number = value("area_treated_ha")
     area = f"{_decimal(float(area_number), 2)} ha" if area_number is not None else None
     return [
-        ("Soort gebruik", _TYPE_OF_USE.get(value("type_of_use"), value("type_of_use")), None),
+        (
+            "Soort gebruik",
+            T(_TYPE_OF_USE[value("type_of_use")])
+            if value("type_of_use") in _TYPE_OF_USE
+            else value("type_of_use"),
+            None,
+        ),
         ("Middel", _number(value("product_name")), origin("product_name")),
         ("Toelatingsnummer", _number(value("authorisation_number")), origin("authorisation_number")),
         ("Datum", fmt_date(value("application_date")), origin("application_date")),
@@ -550,10 +581,10 @@ def _record_rows(record: dict) -> list[tuple[str, str | None, str | None]]:
 
 
 def _application(section: dict) -> list:
-    story: list = [_p("Registratie gewasbescherming", "h2")]
+    story: list = [_p(T("Registratie gewasbescherming"), "h2")]
     records = section["records"]
     if not records:
-        story.append(_p("Voor deze opdracht is geen registratie vastgelegd."))
+        story.append(_p(T("Voor deze opdracht is geen registratie vastgelegd.")))
         return story
     story.append(_p(section["note"], "small"))
     for index, record in enumerate(records, start=1):
@@ -561,12 +592,12 @@ def _application(section: dict) -> list:
         for label, text, origin in _record_rows(record):
             rows.append(
                 [
-                    Paragraph(escape(label), STYLES["cell_head"]),
+                    Paragraph(escape(T(label)), STYLES["cell_head"]),
                     _value_cell(text, NOT_FILLED),
                     _value_cell(origin, "") if origin else Paragraph("", STYLES["cell"]),
                 ]
             )
-        title = f"Registratie {index}" if len(records) > 1 else None
+        title = T("Registratie {index}", index=index) if len(records) > 1 else None
         block: list = []
         if title:
             block.append(_p(title, "cell_head"))
@@ -594,13 +625,13 @@ def prepare_photo(content: bytes) -> tuple[bytes, int, int]:
 
 
 def _photo_caption(number: int, photo: dict) -> str:
-    parts = [f"Nr. {number}"]
+    parts = [T("Nr. {number}", number=number)]
     if photo.get("caption"):
         parts.append(photo["caption"])
     if photo.get("taken_local"):
-        parts.append(f"gemaakt {photo['taken_local']}")
+        parts.append(T("gemaakt {when}", when=photo["taken_local"]))
     if photo.get("distance_m") is not None:
-        parts.append(f"{photo['distance_m']} m van de vastgelegde plek")
+        parts.append(T("{distance} m van de vastgelegde plek", distance=photo["distance_m"]))
     return " · ".join(parts)
 
 
@@ -613,8 +644,11 @@ def _observation_photos(items: list, photos: dict[str, bytes] | None) -> list:
             if prepared is None:
                 block.append(
                     _p(
-                        f"{_photo_caption(item['number'], photo)}: foto niet beschikbaar "
-                        f"(controlegetal {photo['sha256'][:12]}…).",
+                        T(
+                            "{caption}: foto niet beschikbaar (controlegetal {checksum}…).",
+                            caption=_photo_caption(item["number"], photo),
+                            checksum=photo["sha256"][:12],
+                        ),
                         "small",
                     )
                 )
@@ -629,15 +663,15 @@ def _observation_photos(items: list, photos: dict[str, bytes] | None) -> list:
             story.append(KeepTogether(block))
     if story:
         story.insert(0, Spacer(1, 3 * mm))
-        story.insert(1, Paragraph("<b>Foto's bij de waarnemingen</b>", STYLES["body"]))
+        story.insert(1, Paragraph(f"<b>{escape(T("Foto's bij de waarnemingen"))}</b>", STYLES["body"]))
     return story
 
 
 def _observations(section: dict, photos: dict[str, bytes] | None = None) -> list:
-    story: list = [_p("Waarnemingen", "h2")]
+    story: list = [_p(T("Waarnemingen"), "h2")]
     items = section["items"]
     if not items:
-        story.append(_p("Bij deze opdracht zijn geen waarnemingen vastgelegd."))
+        story.append(_p(T("Bij deze opdracht zijn geen waarnemingen vastgelegd.")))
         return story
     story.append(_p(section["note"], "small"))
     story.append(Spacer(1, 1 * mm))
@@ -664,10 +698,10 @@ def _observations(section: dict, photos: dict[str, bytes] | None = None) -> list
 
 def _note(text: str) -> list:
     return [
-        _p("Opmerking van de uitvoerder", "h2"),
+        _p(T("Opmerking van de uitvoerder"), "h2"),
         _p(text),
         Spacer(1, 1 * mm),
-        _p("Deze tekst is door de uitvoerder zelf geschreven.", "small"),
+        _p(T("Deze tekst is door de uitvoerder zelf geschreven."), "small"),
     ]
 
 
@@ -675,23 +709,28 @@ def _data_quality(section: dict | None, excluded: list[dict]) -> list:
     story: list = []
     items = section["items"] if section and section.get("included") else None
     if items is not None or excluded:
-        story.append(_p("Datakwaliteit en beperkingen", "h2"))
+        story.append(_p(T("Datakwaliteit en beperkingen"), "h2"))
     if items is not None:
         if items:
             for item in items:
                 story.append(Paragraph("&bull; " + escape(item["text"]), STYLES["body"]))
         else:
-            story.append(_p("Geen meldingen bij de gegevens van deze opdracht."))
+            story.append(_p(T("Geen meldingen bij de gegevens van deze opdracht.")))
     if excluded:
         titles = ", ".join(e["title"] for e in excluded)
         story.append(Spacer(1, 2 * mm))
-        story.append(_p(f"Op verzoek van de uitvoerder niet in dit rapport opgenomen: {titles}."))
+        story.append(
+            _p(T("Op verzoek van de uitvoerder niet in dit rapport opgenomen: {titles}.", titles=titles))
+        )
     return story
 
 
 def _numbered_canvas(snapshot: dict) -> type[Canvas]:
-    left = f"{snapshot['organization']['name']}  ·  opdracht {snapshot['job']['reference']}"
-    right_prefix = f"Behandelrapport versie {snapshot['version']}  ·  pagina"
+    left = f"{snapshot['organization']['name']}  ·  " + T(
+        "opdracht {reference}", reference=snapshot["job"]["reference"]
+    )
+    right_prefix = T("Behandelrapport versie {version}", version=snapshot["version"])
+    language = i18n.current()
 
     class _Numbered(Canvas):
         def __init__(self, *args, **kwargs) -> None:
@@ -709,7 +748,10 @@ def _numbered_canvas(snapshot: dict) -> type[Canvas]:
                 self.setFont("Helvetica", 7.5)
                 self.setFillColor(MUTED)
                 self.drawString(20 * mm, 12 * mm, left)
-                page = f"{right_prefix} {self._pageNumber} van {total}"
+                with i18n.use_language(language):
+                    page = f"{right_prefix}  ·  " + T(
+                        "pagina {page} van {total}", page=self._pageNumber, total=total
+                    )
                 self.drawRightString(A4[0] - 20 * mm, 12 * mm, page)
                 super().showPage()
             super().save()
@@ -719,7 +761,13 @@ def _numbered_canvas(snapshot: dict) -> type[Canvas]:
 
 def render_report_pdf(snapshot: dict, photos: dict[str, bytes] | None = None) -> bytes:
     """photos: original photo bytes by SHA-256, checked by the caller; a photo
-    in the snapshot without bytes is named as not available."""
+    in the snapshot without bytes is named as not available. Rendered in the
+    snapshot's language; snapshots from before schema 4 are Dutch."""
+    with i18n.use_language(snapshot.get("language")):
+        return _render(snapshot, photos)
+
+
+def _render(snapshot: dict, photos: dict[str, bytes] | None) -> bytes:
     sections = snapshot["sections"]
     story: list = _header(snapshot)
 
@@ -751,7 +799,11 @@ def render_report_pdf(snapshot: dict, photos: dict[str, bytes] | None = None) ->
         rightMargin=20 * mm,
         topMargin=18 * mm,
         bottomMargin=20 * mm,
-        title=f"Behandelrapport {snapshot['job']['reference']} versie {snapshot['version']}",
+        title=T(
+            "Behandelrapport {reference} versie {version}",
+            reference=snapshot["job"]["reference"],
+            version=snapshot["version"],
+        ),
         author=snapshot["organization"]["name"],
         invariant=1,
     )

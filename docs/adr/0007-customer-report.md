@@ -92,6 +92,9 @@ exist. When it does, accepted observations become a new section.
 
 ### 5. The report is in Dutch
 
+*Superseded in part by docs/adr/0020-report-languages.md: a report version
+can now be in Dutch, English, Italian or German; Dutch stays the default.*
+
 The first market is the Netherlands and Belgium (Flanders), and the reader
 is the grower. The application UI stays English for now. Report texts are
 written into the snapshot at generation time, so changing a translation

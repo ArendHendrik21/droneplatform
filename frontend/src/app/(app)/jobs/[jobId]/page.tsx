@@ -278,7 +278,11 @@ export default async function JobDetailPage({
         organizationTimeZone={organization.time_zone}
       />
 
-      <CustomerReportsSection jobId={jobId} reports={reports} />
+      <CustomerReportsSection
+        jobId={jobId}
+        reports={reports}
+        defaultLanguage={customers.find((c) => c.id === job.customer_id)?.report_language ?? "nl"}
+      />
 
       <CommercialSection jobId={jobId} summary={commercial} />
 

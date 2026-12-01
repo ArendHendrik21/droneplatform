@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { backendFetch, BackendError } from "@/lib/backend";
 import { CUSTOMER_KINDS } from "@/lib/documents";
-import type { Customer, StoredDocument } from "@/lib/types";
+import { REPORT_LANGUAGES, type Customer, type StoredDocument } from "@/lib/types";
 import DocumentsSection from "../../documents/DocumentsSection";
 import { updateCustomer } from "./actions";
 
@@ -80,6 +80,17 @@ export default async function CustomerDetailPage({
               <input name={name} defaultValue={value ?? ""} className="mt-1 w-full field" />
             </label>
           ))}
+          <label className="block text-xs text-muted">
+            Report language
+            <select name="report_language" defaultValue={customer.report_language ?? ""} className="mt-1 w-full field">
+              <option value="">Nederlands (default)</option>
+              {REPORT_LANGUAGES.filter((l) => l.value !== "nl").map((l) => (
+                <option key={l.value} value={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <button type="submit" className="btn">
             Save
           </button>

@@ -155,3 +155,7 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   Nog open: andere landen, locatie afleiden uit de perceelgeometrie,
   meldingen bij gewijzigde regels. Onderzoek en open vragen voor de eerste
   operator (bijlage A): docs/research/compliance-italie-toscane-eu.md.
+- **Rapport in de taal van de teler** - done voor NL/EN/IT/DE
+  (docs/adr/0020-report-languages.md). Nog open: Italiaanse en Duitse
+  teksten laten nakijken door iemand uit het vak; offertes en facturen in
+  andere talen; Italiaanse e-facturatie (SDI/FatturaPA) eerst uitzoeken.

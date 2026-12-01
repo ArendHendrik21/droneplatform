@@ -21,6 +21,7 @@ from app.observations.photos import ObservationPhoto
 from app.organizations.models import Organization
 from app.processing import service as processing_service
 from app.processing.models import ProcessingRunStatus
+from app.reports.i18n import use_language
 from app.reports.models import CustomerReport, CustomerReportStatus
 from app.reports.pdf import render_report_pdf
 from app.reports.snapshot import SNAPSHOT_SCHEMA_VERSION, ReportRequest, build_snapshot
@@ -101,18 +102,19 @@ async def _run_report_generate(report_id: uuid.UUID, organization_id: uuid.UUID)
             if job is None or organization is None:
                 raise ValueError("Job or organization not found for report")
             generated_at = datetime.now(UTC)
-            snapshot = await build_snapshot(
-                session,
-                job=job,
-                organization=organization,
-                request=ReportRequest(
-                    report_id=report.id,
-                    version=report.version,
-                    excluded_sections=list(report.excluded_sections or []),
-                    operator_note=report.operator_note,
-                ),
-                generated_at=generated_at,
-            )
+            with use_language(report.language):
+                snapshot = await build_snapshot(
+                    session,
+                    job=job,
+                    organization=organization,
+                    request=ReportRequest(
+                        report_id=report.id,
+                        version=report.version,
+                        excluded_sections=list(report.excluded_sections or []),
+                        operator_note=report.operator_note,
+                    ),
+                    generated_at=generated_at,
+                )
             filename = report_filename(job.reference, report.version)
             photo_keys = await _photo_storage_keys(session, snapshot)
 

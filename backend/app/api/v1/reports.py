@@ -20,9 +20,12 @@ from app.audit.service import record_audit_event
 from app.auth.context import RequestContext
 from app.auth.dependencies import require_staff_role
 from app.config.settings import get_settings
+from app.customers.models import Customer
 from app.jobs.models import Job
 from app.processing import service as processing_service
+from app.reports import i18n
 from app.reports.delivery import link_status, looks_like_token, new_link_token, token_sha256
+from app.reports.i18n import DEFAULT_LANGUAGE
 from app.reports.models import (
     CustomerReport,
     CustomerReportStatus,
@@ -63,6 +66,7 @@ def _summary_fields(report: CustomerReport) -> dict:
         "status": report.status,
         "excluded_sections": report.excluded_sections or [],
         "operator_note": report.operator_note,
+        "language": report.language,
         "created_at": report.created_at,
         "created_by_user_id": report.created_by_user_id,
         "generated_at": report.generated_at,
@@ -109,6 +113,10 @@ async def create_report(
     current = (
         await session.execute(select(func.max(CustomerReport.version)).where(CustomerReport.job_id == job.id))
     ).scalar_one()
+    language = payload.language
+    if language is None and job.customer_id is not None:
+        customer = await session.get(Customer, job.customer_id)
+        language = customer.report_language if customer else None
     run = await processing_service.create_processing_run(
         session,
         organization_id=context.organization_id,
@@ -123,6 +131,7 @@ async def create_report(
         status=CustomerReportStatus.GENERATING,
         excluded_sections=[e.model_dump(mode="json") for e in payload.excluded_sections],
         operator_note=payload.operator_note,
+        language=language or DEFAULT_LANGUAGE,
         processing_run_id=run.id,
         created_by_user_id=context.user_id,
     )
@@ -139,6 +148,7 @@ async def create_report(
         detail={
             "job_id": str(job.id),
             "version": report.version,
+            "language": report.language,
             "excluded_sections": [e.section.value for e in payload.excluded_sections],
         },
     )
@@ -419,3 +429,18 @@ async def open_report_link(token: str, session: AsyncSession = Depends(get_db_se
             "Referrer-Policy": "no-referrer",
         },
     )
+
+
+@router.get("/report-texts/{language}", response_model=dict[str, str])
+async def report_texts(
+    language: str,
+    context: RequestContext = Depends(require_staff_role),
+) -> dict[str, str]:
+    """The report's fixed texts in one language, keyed by the Dutch text, so
+    the web preview shows the same words as the PDF (docs/adr/0020)."""
+    if language not in i18n.LANGUAGES:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown report language")
+    if language == "nl":
+        return {}
+    index = i18n.LANGUAGES.index(language) - 1
+    return {dutch: translations[index] for dutch, translations in i18n.CATALOG.items()}
