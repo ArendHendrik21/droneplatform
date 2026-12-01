@@ -31,4 +31,4 @@ celery_app.conf.update(
     worker_pool="solo" if sys.platform == "win32" else "prefork",
 )
 
-celery_app.autodiscover_tasks(["app.processing", "app.reports", "app.commercial"])
+celery_app.autodiscover_tasks(["app.processing", "app.reports", "app.commercial", "app.dossier"])

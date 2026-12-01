@@ -58,6 +58,38 @@ class DossierFile:
     storage_key: str
 
 
+def document_file(document: Document) -> DossierFile:
+    state = "withdrawn" if document.withdrawn_at else "superseded" if document.superseded_by_id else "current"
+    where = "job" if document.job_id else "customer" if document.customer_id else "organization"
+    return DossierFile(
+        kind=FileKind.DOCUMENT,
+        id=document.id,
+        label=document.title,
+        filename=document.original_filename,
+        sha256=document.sha256_checksum,
+        size_bytes=document.size_bytes,
+        created_at=document.created_at,
+        state=state,
+        note=f"{document.kind.value}, {where}",
+        storage_key=document.storage_key,
+    )
+
+
+def photo_file(photo: ObservationPhoto) -> DossierFile:
+    return DossierFile(
+        kind=FileKind.OBSERVATION_PHOTO,
+        id=photo.id,
+        label=photo.caption or photo.original_filename,
+        filename=photo.original_filename,
+        sha256=photo.sha256_checksum,
+        size_bytes=photo.size_bytes,
+        created_at=photo.created_at,
+        state="withdrawn" if photo.withdrawn_at else "current",
+        note=None,
+        storage_key=photo.storage_key,
+    )
+
+
 async def _days(session: AsyncSession, job: Job) -> list[date]:
     days, _ = await completion.flight_days(session, job)
     if not days and job.planned_date is not None:
@@ -120,24 +152,7 @@ async def list_files(session: AsyncSession, job: Job) -> list[DossierFile]:
         .scalars()
         .all()
     ):
-        state = (
-            "withdrawn" if document.withdrawn_at else "superseded" if document.superseded_by_id else "current"
-        )
-        where = "job" if document.job_id else "customer" if document.customer_id else "organization"
-        files.append(
-            DossierFile(
-                kind=FileKind.DOCUMENT,
-                id=document.id,
-                label=document.title,
-                filename=document.original_filename,
-                sha256=document.sha256_checksum,
-                size_bytes=document.size_bytes,
-                created_at=document.created_at,
-                state=state,
-                note=f"{document.kind.value}, {where}",
-                storage_key=document.storage_key,
-            )
-        )
+        files.append(document_file(document))
 
     photos = (
         await session.execute(
@@ -147,21 +162,7 @@ async def list_files(session: AsyncSession, job: Job) -> list[DossierFile]:
             .order_by(ObservationPhoto.created_at)
         )
     ).scalars()
-    for photo in photos:
-        files.append(
-            DossierFile(
-                kind=FileKind.OBSERVATION_PHOTO,
-                id=photo.id,
-                label=photo.caption or photo.original_filename,
-                filename=photo.original_filename,
-                sha256=photo.sha256_checksum,
-                size_bytes=photo.size_bytes,
-                created_at=photo.created_at,
-                state="withdrawn" if photo.withdrawn_at else "current",
-                note=None,
-                storage_key=photo.storage_key,
-            )
-        )
+    files.extend(photo_file(photo) for photo in photos)
 
     for report in (
         (

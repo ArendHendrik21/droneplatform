@@ -24,6 +24,7 @@ import json
 import re
 import uuid
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 
 import structlog
@@ -253,15 +254,69 @@ Verify a file: compute its SHA-256 and compare it with manifest.json.
 """
 
 
-async def build(
-    session: AsyncSession, job: Job, *, organization: Organization | None, storage: StorageService
-) -> tuple[bytes, dict]:
-    """The ZIP bytes and its manifest. Deterministic file order; ZIP entry
-    times are the export time."""
-    generated_at = datetime.now(UTC)
+Put = Callable[[str, bytes], None]
+
+
+def zip_writer(archive: zipfile.ZipFile, at: datetime) -> Put:
+    stamp = at.timetuple()[:6]
+
+    def put(path: str, content: bytes) -> None:
+        info = zipfile.ZipInfo(path, date_time=stamp)
+        info.compress_type = zipfile.ZIP_DEFLATED
+        archive.writestr(info, content)
+
+    return put
+
+
+def file_entry(file: DossierFile, path: str) -> dict:
+    return {
+        "path": path,
+        "kind": file.kind.value,
+        "id": str(file.id),
+        "label": file.label,
+        "original_filename": file.filename,
+        "sha256": file.sha256,
+        "size_bytes": file.size_bytes,
+        "stored_at": file.created_at.isoformat(),
+        "state": file.state,
+        "note": file.note,
+    }
+
+
+def put_checked_file(put: Put, storage: StorageService, file: DossierFile, path: str) -> dict:
+    """Puts the stored file at path after checking its checksum; returns its
+    manifest entry, with "included": false and the reason when it could not."""
+    entry = file_entry(file, path)
+    try:
+        content = storage.download(key=file.storage_key)
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
+            raise
+        logger.warning("dossier_file_missing", file_id=str(file.id), kind=file.kind.value)
+        return {**entry, "included": False, "reason": "not found in storage"}
+    if hashlib.sha256(content).hexdigest() != file.sha256:
+        logger.warning("dossier_file_checksum_mismatch", file_id=str(file.id), kind=file.kind.value)
+        return {**entry, "included": False, "reason": "stored file does not match its recorded checksum"}
+    put(path, content)
+    return {**entry, "size_bytes": len(content), "included": True}
+
+
+def put_json(put: Put, path: str, value: object) -> None:
+    put(path, json.dumps(value, ensure_ascii=False, indent=2).encode())
+
+
+async def write_job(
+    session: AsyncSession,
+    job: Job,
+    put: Put,
+    *,
+    storage: StorageService,
+    generated_at: datetime,
+    prefix: str = "",
+) -> dict:
+    """Writes one job's dossier under prefix; returns its manifest part."""
     files = await list_files(session, job)
     data = await collect_data(session, job, [f.id for f in files if f.kind is FileKind.DOCUMENT])
-
     records = await _all(
         session,
         select(ApplicationRecord)
@@ -272,71 +327,43 @@ async def build(
     customer = await session.get(Customer, job.customer_id) if job.customer_id else None
     prop = await session.get(Property, job.property_id) if job.property_id else None
 
+    manifest_files = [put_checked_file(put, storage, file, prefix + archive_path(file)) for file in files]
+    for name, rows in data.items():
+        put_json(put, f"{prefix}data/{name}.json", rows)
+    put_json(
+        put,
+        f"{prefix}application-records/application-records.json",
+        application_records.build_export_json(
+            application_records.ExportContext(
+                job_reference=job.reference,
+                customer_name=customer.name if customer else None,
+                property_name=prop.name if prop else None,
+                generated_at=generated_at,
+            ),
+            records,
+            provenance,
+        ),
+    )
+    put(
+        f"{prefix}application-records/application-records.csv",
+        application_records.build_export_csv(records, provenance).encode(),
+    )
+    return {
+        "job": {"id": str(job.id), "reference": job.reference},
+        "files": manifest_files,
+        "data_tables": {name: len(rows) for name, rows in data.items()},
+    }
+
+
+async def build(
+    session: AsyncSession, job: Job, *, organization: Organization | None, storage: StorageService
+) -> tuple[bytes, dict]:
+    """One job's dossier as ZIP bytes, and its manifest."""
+    generated_at = datetime.now(UTC)
     buffer = io.BytesIO()
-    stamp = generated_at.timetuple()[:6]
-    manifest_files = []
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-
-        def put(path: str, content: bytes) -> None:
-            info = zipfile.ZipInfo(path, date_time=stamp)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(info, content)
-
-        for file in files:
-            entry = {
-                "path": archive_path(file),
-                "kind": file.kind.value,
-                "id": str(file.id),
-                "label": file.label,
-                "original_filename": file.filename,
-                "sha256": file.sha256,
-                "size_bytes": file.size_bytes,
-                "stored_at": file.created_at.isoformat(),
-                "state": file.state,
-                "note": file.note,
-            }
-            try:
-                content = storage.download(key=file.storage_key)
-            except ClientError as exc:
-                if exc.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
-                    raise
-                logger.warning("dossier_file_missing", file_id=str(file.id), kind=file.kind.value)
-                manifest_files.append({**entry, "included": False, "reason": "not found in storage"})
-                continue
-            if hashlib.sha256(content).hexdigest() != file.sha256:
-                logger.warning("dossier_file_checksum_mismatch", file_id=str(file.id), kind=file.kind.value)
-                manifest_files.append(
-                    {**entry, "included": False, "reason": "stored file does not match its recorded checksum"}
-                )
-                continue
-            put(entry["path"], content)
-            manifest_files.append({**entry, "size_bytes": len(content), "included": True})
-
-        for name, rows in data.items():
-            put(f"data/{name}.json", json.dumps(rows, ensure_ascii=False, indent=2).encode())
-
-        put(
-            "application-records/application-records.json",
-            json.dumps(
-                application_records.build_export_json(
-                    application_records.ExportContext(
-                        job_reference=job.reference,
-                        customer_name=customer.name if customer else None,
-                        property_name=prop.name if prop else None,
-                        generated_at=generated_at,
-                    ),
-                    records,
-                    provenance,
-                ),
-                ensure_ascii=False,
-                indent=2,
-            ).encode(),
-        )
-        put(
-            "application-records/application-records.csv",
-            application_records.build_export_csv(records, provenance).encode(),
-        )
-
+        put = zip_writer(archive, generated_at)
+        part = await write_job(session, job, put, storage=storage, generated_at=generated_at)
         manifest = {
             "manifest_version": MANIFEST_VERSION,
             "generated_at": generated_at.isoformat(),
@@ -344,11 +371,9 @@ async def build(
                 "id": str(job.organization_id),
                 "name": organization.name if organization else None,
             },
-            "job": {"id": str(job.id), "reference": job.reference},
-            "files": manifest_files,
-            "data_tables": {name: len(rows) for name, rows in data.items()},
+            **part,
         }
-        put("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode())
+        put_json(put, "manifest.json", manifest)
         put("README.txt", README.encode())
     return buffer.getvalue(), manifest
 
