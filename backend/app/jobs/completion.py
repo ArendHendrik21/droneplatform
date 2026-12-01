@@ -235,8 +235,8 @@ _KIND_LABEL = {
 }
 
 
-async def _documents(session: AsyncSession, job: Job) -> Check:
-    label = "Permits, certificates, insurance"
+async def flight_days(session: AsyncSession, job: Job) -> tuple[list[date], bool]:
+    """The job's flight days, and whether any came from a file name only."""
     rows = (
         await session.execute(select(Flight.started_at, Flight.task_metadata).where(Flight.job_id == job.id))
     ).all()
@@ -254,7 +254,12 @@ async def _documents(session: AsyncSession, job: Job) -> Check:
                 unverified = True
             except ValueError:
                 pass
-    days = sorted(days_set)
+    return sorted(days_set), unverified
+
+
+async def _documents(session: AsyncSession, job: Job) -> Check:
+    label = "Permits, certificates, insurance"
+    days, unverified = await flight_days(session, job)
     note = " (flight dates from file names, not verified)" if unverified else ""
     documents = (
         (
