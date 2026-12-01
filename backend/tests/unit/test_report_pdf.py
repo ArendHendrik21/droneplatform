@@ -280,3 +280,75 @@ def test_other_formats() -> None:
     assert fmt_duration(1140) == "19 min 00 s"
     assert fmt_duration(3900) == "1 u 05 min"
     assert fmt_duration(None) is None
+
+
+def _photo_jpeg() -> bytes:
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (2400, 1200), (90, 140, 60)).save(out, format="JPEG")
+    return out.getvalue()
+
+
+def _with_photos() -> dict:
+    snapshot = _snapshot()
+    snapshot["sections"]["observations"] = {
+        "included": True,
+        "note": "",
+        "items": [
+            {
+                "number": 1,
+                "local_date": "2026-06-14",
+                "local_time": "07:05",
+                "category_label": "Schade",
+                "severity_label": "Middel",
+                "description": "Wildschade",
+                "feature": {
+                    "type": "Feature",
+                    "properties": {"layer": "observation", "number": 1},
+                    "geometry": {"type": "Point", "coordinates": [5.602, 52.501]},
+                },
+                "photos": [
+                    {
+                        "photo_id": "p1",
+                        "sha256": "a" * 64,
+                        "caption": "Langs de sloot",
+                        "taken_local": "14-06-2026 07:04",
+                        "distance_m": 13,
+                    },
+                    {
+                        "photo_id": "p2",
+                        "sha256": "b" * 64,
+                        "caption": None,
+                        "taken_local": None,
+                        "distance_m": None,
+                    },
+                ],
+            }
+        ],
+    }
+    return snapshot
+
+
+def test_photos_are_embedded_and_a_missing_one_is_named() -> None:
+    import io
+
+    from pypdf import PdfReader
+
+    pdf = render_report_pdf(_with_photos(), {"a" * 64: _photo_jpeg()})
+    reader = PdfReader(io.BytesIO(pdf))
+    text = "\n".join(page.extract_text() for page in reader.pages)
+    assert "Langs de sloot" in text and "gemaakt 14-06-2026 07:04" in text
+    assert "13 m van de vastgelegde plek" in text
+    assert "foto niet beschikbaar" in text and "bbbbbbbbbbbb" in text
+    assert sum(len(page.images) for page in reader.pages) == 1
+    assert pdf == render_report_pdf(_with_photos(), {"a" * 64: _photo_jpeg()})
+
+
+def test_prepared_photo_is_bounded_and_upright() -> None:
+    from app.reports.pdf import PHOTO_MAX_EDGE_PX, prepare_photo
+
+    data, width, height = prepare_photo(_photo_jpeg())
+    assert max(width, height) == PHOTO_MAX_EDGE_PX and data[:2] == b"\xff\xd8"

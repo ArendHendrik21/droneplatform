@@ -229,7 +229,14 @@ export default async function ReportPreviewPage({
                         </td>
                         <td className="px-2 py-1.5 align-top">{item.category_label}</td>
                         <td className="px-2 py-1.5 align-top">{item.severity_label}</td>
-                        <td className="px-2 py-1.5 align-top whitespace-pre-line">{item.description}</td>
+                        <td className="px-2 py-1.5 align-top whitespace-pre-line">
+                          {item.description}
+                          {item.photos && item.photos.length > 0 && (
+                            <span className="block text-xs text-muted">
+                              {item.photos.length === 1 ? "1 foto" : `${item.photos.length} foto's`} in de pdf
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

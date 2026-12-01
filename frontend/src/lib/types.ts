@@ -485,6 +485,14 @@ export interface ReportSnapshot {
         severity_label: string | null;
         description: string;
         feature: unknown;
+        // Schema version 3 and later (docs/adr/0016-observation-photos.md).
+        photos?: {
+          photo_id: string;
+          sha256: string;
+          caption: string | null;
+          taken_local: string | null;
+          distance_m: number | null;
+        }[];
       }[];
     };
   };

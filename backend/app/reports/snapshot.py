@@ -33,12 +33,14 @@ from app.flights.normalization.models import Flight, FlightType
 from app.jobs.models import Job
 from app.jobs.parcel_coverage import JobParcelCoverageStatus, compute_job_parcel_coverage
 from app.observations.models import SIGNED_FINDINGS, Observation
+from app.observations.photos import ObservationPhoto
 from app.organizations.models import Organization
 from app.properties.models import Property
 from app.reports.models import ReportSection
 
 # 2: adds the observations section (docs/adr/0009-observations.md).
-SNAPSHOT_SCHEMA_VERSION = 2
+# 3: observation items list their photos by checksum (docs/adr/0016).
+SNAPSHOT_SCHEMA_VERSION = 3
 
 SECTION_TITLES: dict[str, str] = {
     ReportSection.OBSERVATIONS.value: "Waarnemingen",
@@ -514,6 +516,36 @@ async def build_snapshot(
             .scalars()
             .all()
         )
+        photo_rows = (
+            (
+                await session.execute(
+                    select(ObservationPhoto)
+                    .where(
+                        ObservationPhoto.observation_id.in_([o.id for o in observations]),
+                        ObservationPhoto.withdrawn_at.is_(None),
+                    )
+                    .order_by(ObservationPhoto.created_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+            if observations
+            else []
+        )
+        photos_by_observation: dict = {}
+        for photo in photo_rows:
+            photos_by_observation.setdefault(photo.observation_id, []).append(
+                {
+                    "photo_id": str(photo.id),
+                    "sha256": photo.sha256_checksum,
+                    "caption": photo.caption,
+                    # EXIF time as written in the photo: no zone, not converted.
+                    "taken_local": photo.taken_at.strftime("%d-%m-%Y %H:%M") if photo.taken_at else None,
+                    "distance_m": round(photo.distance_to_observation_m)
+                    if photo.distance_to_observation_m is not None
+                    else None,
+                }
+            )
         items = []
         for number, observation in enumerate(observations, start=1):
             seen = _local(observation.observed_at, zone)
@@ -535,6 +567,7 @@ async def build_snapshot(
                     "feature": _feature(
                         "observation", to_shape(observation.geometry), number=number
                     ),
+                    "photos": photos_by_observation.get(observation.id, []),
                 }
             )
         sections[ReportSection.OBSERVATIONS.value] = {
