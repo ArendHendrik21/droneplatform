@@ -16,6 +16,7 @@ from app.commercial.models import DocumentCounter, Invoice, Quote  # noqa: F401
 from app.compliance.models import ComplianceVerification  # noqa: F401
 from app.customers.models import Customer  # noqa: F401
 from app.documents.models import CalendarFeed, Document  # noqa: F401
+from app.dossier.models import OrganizationExport  # noqa: F401
 from app.flights.ingestion.models import FlightSourceFile  # noqa: F401
 from app.flights.normalization.models import (  # noqa: F401
     Flight,

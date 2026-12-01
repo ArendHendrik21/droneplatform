@@ -1,8 +1,9 @@
 import { backendFetch } from "@/lib/backend";
 import { ORGANIZATION_KINDS } from "@/lib/documents";
-import type { CalendarFeedStatus, Organization, StoredDocument } from "@/lib/types";
+import type { CalendarFeedStatus, Organization, OrganizationExport, StoredDocument } from "@/lib/types";
 import DocumentsSection from "../documents/DocumentsSection";
 import CalendarSection from "./CalendarSection";
+import ExportSection from "./ExportSection";
 import TimeZoneForm from "./TimeZoneForm";
 import BillingForm from "./BillingForm";
 import UasRegistrationForm from "./UasRegistrationForm";
@@ -13,6 +14,10 @@ export default async function SettingsPage() {
     backendFetch<StoredDocument[]>("/api/v1/documents?scope=organization"),
     backendFetch<CalendarFeedStatus>("/api/v1/calendar-feed"),
   ]);
+  // Exporting is for owners and administrators, as editing settings is.
+  const exports = organization.can_edit_settings
+    ? await backendFetch<OrganizationExport[]>("/api/v1/organization/exports")
+    : null;
   const today = new Date().toISOString().slice(0, 10);
   return (
     <div className="page">
@@ -77,6 +82,8 @@ export default async function SettingsPage() {
       />
 
       <CalendarSection status={calendarFeed} />
+
+      {exports && <ExportSection exports={exports} />}
     </div>
   );
 }

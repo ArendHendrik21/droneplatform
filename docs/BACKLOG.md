@@ -137,9 +137,9 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   (docs/adr/0012-documents.md). One list of all files per job and the job
   dossier as ZIP done (docs/adr/0018-job-dossier.md). Still open: virus
   scanning of uploads.
-- **Export van de hele organisatie** (PROJECT_SPEC.md §22, Data Act) - alle
-  opdrachten, klanten en percelen in één keer, als achtergrondtaak. Het
-  dossier per opdracht (ADR 0018) is de bouwsteen.
+- ~~**Export van de hele organisatie**~~ - done (docs/adr/0019-organization-export.md).
+  Nog open: oude exportarchieven opruimen, streamend downloaden van grote
+  archieven, importeren in een nieuwe organisatie.
   Reminders before expiry: calendar subscription link, one-off download and
   planned-date check done (docs/adr/0017-expiry-calendar.md); reminders sent
   by the platform itself wait for e-mail sending.

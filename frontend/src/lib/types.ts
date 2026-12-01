@@ -835,3 +835,16 @@ export interface JobFile {
   note: string | null;
   href: string;
 }
+
+// --- organization export (docs/adr/0019-organization-export.md) ---
+
+export interface OrganizationExport {
+  id: string;
+  created_at: string;
+  status: "pending" | "ready" | "failed";
+  finished_at: string | null;
+  sha256: string | null;
+  size_bytes: number | null;
+  summary: { jobs: number; files: number; files_left_out: { id: string; label: string; reason: string }[] } | null;
+  error: string | null;
+}
