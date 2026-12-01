@@ -757,3 +757,20 @@ export interface IntakeSummary {
   };
   open_points: { code: string; label: string; text: string }[];
 }
+
+// What needs attention across the organization (docs/adr/0015-attention.md).
+export interface AttentionResponse {
+  today: string;
+  documents: { id: string; title: string; kind: DocumentKind; valid_until: string; expired: boolean }[];
+  overdue_invoices: {
+    id: string;
+    number: string | null;
+    job_id: string;
+    job_reference: string;
+    total_cents: number;
+    due_date: string;
+    days_overdue: number;
+  }[];
+  jobs: { job_id: string; open_count: number; open_labels: string[] }[];
+  jobs_not_evaluated: number;
+}
