@@ -180,7 +180,7 @@ export default async function JobDetailPage({
 
       <ParcelCoverageSection coverage={parcelCoverage} />
 
-      <section>
+      <section id="flights" className="scroll-mt-6">
         <div className="flex items-baseline justify-between gap-6">
           <h2 className="section-title">Flights</h2>
           {flights.length > 0 && (
@@ -224,11 +224,11 @@ export default async function JobDetailPage({
         {flights.some((f) => flightTimeLabel(f).fromFileName) && (
           <p className="fine mt-2">* Time from the drone&apos;s file name; its time zone is not confirmed.</p>
         )}
-        <details className="mt-4">
+        <details className="mt-4" open={flights.length === 0}>
           <summary className="text-action">Upload flight data</summary>
           <p className="fine mt-2 max-w-2xl">
-            Your drone&apos;s flight log (KML/KMZ) creates a flight; a task report (XLSX) adds detail to
-            existing flights. Processing runs in the background and this page updates by itself.
+            Your drone&apos;s flight logs (KML/KMZ, several at once) create flights; a task report (XLSX) adds
+            detail to existing flights. After uploading you see what was read and what the dossier still lacks.
           </p>
           <div className="mt-3">
             <UploadForm jobId={jobId} />

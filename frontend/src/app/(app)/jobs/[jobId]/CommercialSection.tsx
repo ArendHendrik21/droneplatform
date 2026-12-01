@@ -47,7 +47,7 @@ export default function CommercialSection({ jobId, summary }: { jobId: string; s
   const hasQuoteToInvoice = summary.quotes.some((q) => q.status === "accepted" || q.status === "sent");
 
   return (
-    <section>
+    <section id="commercial" className="scroll-mt-6">
       <h2 className="section-title">Quote and invoice</h2>
 
       <dl className="numbers section-body grid grid-cols-3 gap-x-8 sm:max-w-xl">

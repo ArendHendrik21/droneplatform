@@ -137,7 +137,7 @@ export default function ApplicationRecordsSection({
 }) {
   const activeCount = records.filter((r) => r.voided_at === null).length;
   return (
-    <section>
+    <section id="application-records" className="scroll-mt-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="section-title">Application records</h2>
         {activeCount > 0 && (

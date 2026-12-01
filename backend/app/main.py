@@ -14,6 +14,7 @@ from app.api.v1.compliance import router as compliance_router
 from app.api.v1.customers import router as customers_router
 from app.api.v1.documents import router as documents_router
 from app.api.v1.flights import router as flights_router
+from app.api.v1.intake import router as intake_router
 from app.api.v1.job_completion import router as job_completion_router
 from app.api.v1.jobs import router as jobs_router
 from app.api.v1.me import router as me_router
@@ -114,3 +115,4 @@ app.include_router(commercial_router, prefix="/api/v1")
 app.include_router(job_completion_router, prefix="/api/v1")
 app.include_router(documents_router, prefix="/api/v1")
 app.include_router(compliance_router, prefix="/api/v1")
+app.include_router(intake_router, prefix="/api/v1")

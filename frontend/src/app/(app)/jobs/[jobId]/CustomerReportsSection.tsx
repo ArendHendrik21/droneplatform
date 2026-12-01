@@ -35,7 +35,7 @@ export default function CustomerReportsSection({
   }, [generating, router]);
 
   return (
-    <section>
+    <section id="reports" className="scroll-mt-6">
       <h2 className="section-title">Customer report</h2>
       <p className="mt-1 text-sm text-muted">
         A report for the grower, in Dutch, made from this job&apos;s current data. Each report is a

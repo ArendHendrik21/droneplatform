@@ -728,3 +728,32 @@ export interface ComplianceChecklist {
   locations: Record<string, string>;
   work_types: WorkType[];
 }
+
+// What an upload produced (docs/adr/0014-intake-summary.md).
+export interface IntakeSummary {
+  job_id: string;
+  since: string;
+  done: boolean;
+  files: { id: string; original_filename: string; status: string; message: string | null }[];
+  flights: {
+    count: number;
+    application: number;
+    reconnaissance: number;
+    other: number;
+    first_day: string | null;
+    last_day: string | null;
+    days_from_file_names: boolean;
+    aircraft: string[];
+    products: string[];
+    volume_liters: number | null;
+    flights_without_volume: number;
+    flight_ids: string[];
+  };
+  coverage: {
+    status: string;
+    parcel_area_m2: number | null;
+    covered_m2: number | null;
+    coverage_percentage: number | null;
+  };
+  open_points: { code: string; label: string; text: string }[];
+}

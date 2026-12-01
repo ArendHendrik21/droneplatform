@@ -185,7 +185,7 @@ export default function ComplianceSection({
 }) {
   const country = checklist.location_code?.split("-")[0];
   return (
-    <section>
+    <section id="compliance" className="scroll-mt-6">
       <h2 className="section-title">Compliance</h2>
       <p className="mt-1 max-w-2xl text-sm text-muted">
         What the sources require for this place and kind of work. You verify each point; the platform does
