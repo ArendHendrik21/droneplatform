@@ -121,8 +121,8 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   operators which one they and their customers mean (ADR 0005, correction).
 - ~~**Job completion**~~ - an Application record with `missing_fields` is an
   open completion point naming the fields (docs/adr/0015-attention.md).
-- **Observation photos** - attach images to an observation (storage, size
-  limits, EXIF location as a check against the picked spot).
+- ~~**Observation photos**~~ - done (docs/adr/0016-observation-photos.md).
+  Still open: photos in the customer report, thumbnails.
 - **Members directory** - show who signed an observation or report by name;
   users RLS is self-only today, so the UI shows "Signed" without a name.
 - **DJI Agras data access** - DJI's Mobile SDK v5 lists enterprise and

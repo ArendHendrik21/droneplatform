@@ -10,7 +10,8 @@ import {
   STATUS_LABEL,
   categoryLabel,
 } from "@/lib/observations";
-import type { Observation } from "@/lib/types";
+import type { Observation, ObservationPhoto } from "@/lib/types";
+import ObservationPhotos from "./ObservationPhotos";
 import { recordObservation, reviewObservation, type ObservationFormState } from "./observationActions";
 
 const initialState: ObservationFormState = { error: null, savedId: null };
@@ -32,11 +33,13 @@ export default function ObservationsSection({
   propertyId,
   observations,
   boundary,
+  photos = [],
 }: {
   jobId: string;
   propertyId: string | null;
   observations: Observation[];
   boundary: Feature | null;
+  photos?: ObservationPhoto[];
 }) {
   const findings = observations.filter((o) => o.status !== "proposed");
   const proposals = observations.filter((o) => o.status === "proposed");
@@ -60,6 +63,11 @@ export default function ObservationsSection({
                     {o.severity && <span className="text-muted"> · {o.severity}</span>}
                     <span className="block whitespace-pre-line text-ink">{o.description}</span>
                     <span className="fine">{STATUS_LABEL[o.status]}</span>
+                    <ObservationPhotos
+                      jobId={jobId}
+                      observationId={o.id}
+                      photos={photos.filter((p) => p.observation_id === o.id)}
+                    />
                   </span>
                 </li>
               ))}
