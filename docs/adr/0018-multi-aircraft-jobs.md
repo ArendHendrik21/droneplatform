@@ -67,9 +67,23 @@ documents the work; it does not fly it.
 - The synthetic Dutch demo job is now flown by two drones with one pilot,
   so the demo shows the section.
 
+- **Customer report** (snapshot schema 4): the flights section carries the
+  same per-aircraft grouping, built through the same `flight_input` +
+  `summarize_job_aircraft` as the job page, so the report cannot group or
+  sum differently. Per aircraft: the operator's name for it, make and
+  model, serial, flights, flight time and volume, each partial sum with
+  "x van y". Each flight's aircraft cell names the drone ("T50-01 (DJI
+  Agras T50)"), as the internal flight list does. Shown in the PDF and the
+  web preview when more than one aircraft flew the job, or when flights
+  could not be assigned. Left out on purpose: pilot names (internal,
+  FLIGHT_DATA_SPEC §7), the summed area per aircraft (counts overlap twice;
+  the coverage section has the job's area) and the overlap signal (it is
+  for the operator to act on). Older snapshots have no aircraft list and
+  render as before.
+
 ## Not done here
 
-- Per-aircraft figures or a pilot per aircraft in the customer report.
+- A pilot per aircraft in the customer report.
 - The application record's `applicator_name` stays empty when flights name
   different pilots (prefill only fills a value all flights agree on); one
   record per pilot or a list of applicators is a separate decision.

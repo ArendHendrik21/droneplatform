@@ -7,8 +7,8 @@ Each drone exports its own flight logs, so a job ends up with flights from
 several aircraft. This module groups them per aircraft and finds flights of
 different aircraft that overlap in time.
 
-Pure functions over plain inputs: no database, so every rule is unit-tested
-on its own. Missing data is not zero (ARCHITECTURE.md §2.3): a sum only
+Pure functions over plain inputs (flight_input adapts a stored Flight): no
+database, so every rule is unit-tested on its own. Missing data is not zero (ARCHITECTURE.md §2.3): a sum only
 covers flights that carry the value, and the number of flights without it is
 reported next to it.
 """
@@ -17,7 +17,7 @@ import enum
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from app.flights.normalization.models import FlightType
+from app.flights.normalization.models import Flight, FlightType
 
 # Source-specific keys that carry the operator's own name for an aircraft
 # (DJI KML "Aircraft Name", DJI XLSX "Aircraft name", XAG "aircraft name").
@@ -113,6 +113,33 @@ def aircraft_nickname(source_specific_data: dict | None) -> str | None:
             if key.strip().lower() in _NICKNAME_KEYS and isinstance(value, str) and value.strip():
                 return value.strip()
     return None
+
+
+def _float_or_none(value: object) -> float | None:
+    return None if value is None else float(value)  # Numeric columns are Decimal
+
+
+def flight_input(flight: Flight) -> AircraftFlightInput:
+    """A stored flight as input to summarize_job_aircraft. The job page
+    (GET /jobs/{id}/aircraft) and the customer report both go through here,
+    so the report can never group or sum differently (PROJECT_SPEC §15)."""
+    metadata = flight.task_metadata or {}
+    return AircraftFlightInput(
+        flight_id=flight.id,
+        flight_type=flight.flight_type,
+        manufacturer=flight.aircraft_manufacturer,
+        model=flight.aircraft_model,
+        identifier=flight.aircraft_identifier,
+        nickname=aircraft_nickname(flight.source_specific_data),
+        pilot_name=flight.pilot_name,
+        started_at=flight.started_at,
+        ended_at=flight.ended_at,
+        duration_seconds=_float_or_none(flight.duration_seconds),
+        application_volume_liters=_float_or_none(flight.application_volume_liters),
+        covered_area_m2=_float_or_none(flight.covered_area_m2),
+        filename_timestamp=metadata.get("filename_timestamp"),
+        reported_local_start=metadata.get("reported_local_start"),
+    )
 
 
 def aircraft_key(manufacturer: str | None, identifier: str | None) -> str | None:

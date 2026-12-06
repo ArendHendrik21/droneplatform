@@ -410,6 +410,20 @@ export interface ReportFlightTotals {
   volume_known_count: number;
 }
 
+// One drone in the customer report (ADR 0018). No pilot names, no summed
+// area: both stay in the internal view.
+export interface ReportFlightAircraft {
+  label: string | null;
+  make_model: string | null;
+  identifier: string;
+  flight_count: number;
+  application_flight_count: number;
+  duration_seconds: number | null;
+  duration_known_count: number;
+  application_volume_liters: number | null;
+  volume_known_count: number;
+}
+
 export interface ReportRecordRow {
   field: string;
   label: string;
@@ -435,7 +449,14 @@ export interface ReportSnapshot {
     flight_dates_from_file_name?: boolean;
   };
   sections: {
-    flights: { included: boolean; items?: ReportFlightItem[]; totals?: ReportFlightTotals };
+    flights: {
+      included: boolean;
+      items?: ReportFlightItem[];
+      totals?: ReportFlightTotals;
+      // Schema 4 and later (ADR 0018); older snapshots have neither.
+      aircraft?: ReportFlightAircraft[];
+      unidentified_aircraft_flight_count?: number;
+    };
     field: {
       included: boolean;
       property_name?: string | null;

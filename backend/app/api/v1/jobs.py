@@ -13,7 +13,7 @@ from app.customers.models import Customer
 from app.flights.ingestion.models import FlightSourceFile
 from app.flights.normalization.models import Flight, FlightSourceLink
 from app.flights.schemas import FlightSourceSummary
-from app.jobs.aircraft import AircraftFlightInput, aircraft_nickname, summarize_job_aircraft
+from app.jobs.aircraft import aircraft_nickname, flight_input, summarize_job_aircraft
 from app.jobs.models import Job
 from app.jobs.parcel_coverage import compute_job_parcel_coverage
 from app.jobs.schemas import (
@@ -315,27 +315,7 @@ async def get_job_aircraft(
         .scalars()
         .all()
     )
-    summary = summarize_job_aircraft(
-        [
-            AircraftFlightInput(
-                flight_id=f.id,
-                flight_type=f.flight_type,
-                manufacturer=f.aircraft_manufacturer,
-                model=f.aircraft_model,
-                identifier=f.aircraft_identifier,
-                nickname=aircraft_nickname(f.source_specific_data),
-                pilot_name=f.pilot_name,
-                started_at=f.started_at,
-                ended_at=f.ended_at,
-                duration_seconds=_float_or_none(f.duration_seconds),
-                application_volume_liters=_float_or_none(f.application_volume_liters),
-                covered_area_m2=_float_or_none(f.covered_area_m2),
-                filename_timestamp=(f.task_metadata or {}).get("filename_timestamp"),
-                reported_local_start=(f.task_metadata or {}).get("reported_local_start"),
-            )
-            for f in flights
-        ]
-    )
+    summary = summarize_job_aircraft([flight_input(f) for f in flights])
     return JobAircraftResponse(
         aircraft=[
             JobAircraft(

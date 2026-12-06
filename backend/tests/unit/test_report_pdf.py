@@ -352,3 +352,56 @@ def test_prepared_photo_is_bounded_and_upright() -> None:
 
     data, width, height = prepare_photo(_photo_jpeg())
     assert max(width, height) == PHOTO_MAX_EDGE_PX and data[:2] == b"\xff\xd8"
+
+
+def _two_aircraft() -> list[dict]:
+    return [
+        {
+            "label": "T50-01",
+            "make_model": "DJI Agras T50",
+            "identifier": "SN-A",
+            "flight_count": 1,
+            "application_flight_count": 1,
+            "duration_seconds": 1140.0,
+            "duration_known_count": 1,
+            "application_volume_liters": 120.5,
+            "volume_known_count": 1,
+        },
+        {
+            "label": None,
+            "make_model": "DJI Agras T50",
+            "identifier": "SN-B",
+            "flight_count": 2,
+            "application_flight_count": 2,
+            "duration_seconds": 600.0,
+            "duration_known_count": 1,
+            "application_volume_liters": None,
+            "volume_known_count": 0,
+        },
+    ]
+
+
+def test_figures_per_aircraft_when_several_flew_the_job() -> None:
+    snapshot = _snapshot()
+    snapshot["sections"]["flights"]["aircraft"] = _two_aircraft()
+    snapshot["sections"]["flights"]["unidentified_aircraft_flight_count"] = 1
+    text = " ".join(_text(render_report_pdf(snapshot)).split())  # cells wrap
+    assert "Uitgevoerd met 2 toestellen" in text
+    assert "T50-01" in text and "SN-B" in text
+    assert "geen naam in bestand" in text
+    # A partial sum says over how many flights; no volume at all is
+    # "niet beschikbaar" for drone B, never 0 L or "no application".
+    assert "10 min 00 s (1 van 2)" in text
+    assert "SN-B 2 10 min 00 s (1 van 2) niet beschikbaar" in text
+    assert "0,0 L" not in text
+    assert "1 vlucht zonder serienummer" in text
+    # Pilot names are internal and never in the snapshot or the PDF.
+    assert "piloot" not in text.lower()
+
+
+def test_one_aircraft_or_an_old_snapshot_has_no_aircraft_table() -> None:
+    one = _snapshot()
+    one["sections"]["flights"]["aircraft"] = _two_aircraft()[:1]
+    assert "toestellen" not in _text(render_report_pdf(one))
+    # Snapshots before schema 4 have no aircraft list at all.
+    assert "toestellen" not in _text(render_report_pdf(_snapshot()))

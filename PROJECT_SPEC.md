@@ -486,6 +486,7 @@ A report may contain:
 - flight date/time
 - aircraft/source
 - duration where available
+- when several aircraft flew the job: per aircraft its name, type and serial, flights, duration and volume (docs/adr/0018-multi-aircraft-jobs.md); pilot names stay internal
 
 ### Field
 - field area

@@ -184,7 +184,7 @@ async def test_current_photos_reach_the_customer_report(
     created = (await api_client.post(f"/api/v1/jobs/{job_id}/reports", json={}, headers=headers)).json()
     await _run_report_generate(uuid.UUID(created["id"]), member["org_id"])
     report = (await api_client.get(f"/api/v1/reports/{created['id']}", headers=headers)).json()
-    assert report["snapshot"]["schema_version"] == 3
+    assert report["snapshot"]["schema_version"] == 4
     [item] = report["snapshot"]["sections"]["observations"]["items"]
     assert [p["photo_id"] for p in item["photos"]] == [kept["id"]]
     [photo] = item["photos"]

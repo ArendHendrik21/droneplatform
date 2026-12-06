@@ -12,7 +12,9 @@ import {
   formatHaNl,
   formatLitresNl,
   formatPercentNl,
+  knownOf,
   recordDisplayRows,
+  showReportAircraft,
 } from "@/lib/reports";
 import type { CustomerReportDetail, ReportDelivery, ReportSnapshot } from "@/lib/types";
 import DeliveriesSection from "./DeliveriesSection";
@@ -301,6 +303,65 @@ export default async function ReportPreviewPage({
               <p className="mt-2 text-xs text-muted">
                 * Tijd uit de bestandsnaam van de drone; de tijdzone daarvan is niet bevestigd.
               </p>
+            )}
+            {showReportAircraft(flights) && flights.aircraft && (
+              <>
+                <p className="mt-4 text-sm text-ink">Uitgevoerd met {flights.aircraft.length} toestellen</p>
+                <table className="mt-1 w-full text-left text-sm">
+                  <thead className="border-b border-rule text-xs text-muted">
+                    <tr>
+                      {["Toestel", "Type", "Serienummer", "Vluchten", "Duur", "Volume"].map((h) => (
+                        <th key={h} className="px-2 py-1.5 font-semibold">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-rule">
+                    {flights.aircraft.map((row) => (
+                      <tr key={row.identifier}>
+                        <td className="px-2 py-1.5">
+                          <Value text={row.label} missing="geen naam in bestand" />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          <Value text={row.make_model} />
+                        </td>
+                        <td className="px-2 py-1.5">{row.identifier}</td>
+                        <td className="px-2 py-1.5">{row.flight_count}</td>
+                        <td className="px-2 py-1.5">
+                          <Value
+                            text={knownOf(
+                              formatDurationNl(row.duration_seconds),
+                              row.duration_known_count,
+                              row.flight_count
+                            )}
+                          />
+                        </td>
+                        <td className="px-2 py-1.5">
+                          {row.application_flight_count > 0 ? (
+                            <Value
+                              text={knownOf(
+                                formatLitresNl(row.application_volume_liters),
+                                row.volume_known_count,
+                                row.application_flight_count
+                              )}
+                            />
+                          ) : (
+                            <Value text={null} missing="geen toepassingsvlucht" />
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {(flights.unidentified_aircraft_flight_count ?? 0) > 0 && (
+                  <p className="mt-2 text-xs text-muted">
+                    {flights.unidentified_aircraft_flight_count} vlucht
+                    {flights.unidentified_aircraft_flight_count === 1 ? "" : "en"} zonder serienummer in het
+                    bronbestand; niet aan een toestel toegewezen.
+                  </p>
+                )}
+              </>
             )}
           </>
         )}

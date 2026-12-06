@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 from app.processing.tasks import _run_flight_parse
+from app.reports.tasks import _run_report_generate
 from tests.integration.conftest import requires_database
 
 pytestmark = requires_database
@@ -92,6 +93,22 @@ async def test_two_drones_one_pilot_at_the_same_time(
 
     flights = (await api_client.get(f"/api/v1/jobs/{job_id}/flights", headers=headers)).json()
     assert {(f["aircraft_nickname"], f["aircraft_identifier"]) for f in flights} == set(DRONES)
+
+    # The customer report groups the same way, without pilot names.
+    created = (await api_client.post(f"/api/v1/jobs/{job_id}/reports", json={}, headers=headers)).json()
+    await _run_report_generate(uuid.UUID(created["id"]), member["org_id"])
+    report = (await api_client.get(f"/api/v1/reports/{created['id']}", headers=headers)).json()
+    assert report["status"] == "ready", report
+    section = report["snapshot"]["sections"]["flights"]
+    assert [(a["label"], a["identifier"]) for a in section["aircraft"]] == list(DRONES)
+    for row, aircraft in zip(section["aircraft"], body["aircraft"], strict=True):
+        assert row["flight_count"] == len(aircraft["flight_ids"])
+        assert row["application_volume_liters"] == pytest.approx(aircraft["application_volume_liters"])
+        assert row["duration_seconds"] == pytest.approx(aircraft["duration_seconds"])
+    assert section["unidentified_aircraft_flight_count"] == 0
+    # The synthetic files name no model, so the make alone follows the name.
+    assert {i["aircraft"] for i in section["items"]} == {f"{name} (DJI)" for name, _ in DRONES}
+    assert sf.SYNTHETIC_PILOT not in json.dumps(report["snapshot"])
 
 
 async def test_unknown_job_is_404_and_empty_job_has_no_aircraft(
