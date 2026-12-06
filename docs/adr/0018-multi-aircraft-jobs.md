@@ -81,12 +81,20 @@ documents the work; it does not fly it.
   for the operator to act on). Older snapshots have no aircraft list and
   render as before.
 
+- **Applicator with several pilots**: one record per job, as before. When
+  every application flight names a pilot and they differ, prefill fills
+  `applicator_name` with all of them ("J. de Vries; M. Rossi", flight
+  order) as a calculated value with its method, instead of leaving it
+  empty (prefill version 2). A flight without a pilot leaves the field to
+  the operator: a list with a gap would read as complete. Splitting the
+  record per pilot was rejected - it would divide area, dose and start
+  time, the Regulation (EU) 2023/564 fields, between drones that worked
+  the same parcel. `applicator_name` is an extra field, not one the
+  regulation lists, and stays out of the customer copy.
+
 ## Not done here
 
 - A pilot per aircraft in the customer report.
-- The application record's `applicator_name` stays empty when flights name
-  different pilots (prefill only fills a value all flights agree on); one
-  record per pilot or a list of applicators is a separate decision.
 - Colouring coverage per aircraft on the map.
 - A fleet register (aircraft as their own records with registration,
   insurance and maintenance documents across jobs).

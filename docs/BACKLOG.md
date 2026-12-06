@@ -125,8 +125,8 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   Still open: photos in the customer report, thumbnails.
 - **Jobs flown with several aircraft** - aircraft overview, overlapping
   flights and the one-pilot signal done (docs/adr/0018-multi-aircraft-jobs.md).
-  Per-aircraft figures in the customer report done (same ADR). Still
-  open: applicator name when flights name different pilots, coverage coloured per aircraft, a
+  Per-aircraft figures in the customer report and all pilots as
+  applicator done (same ADR). Still open: coverage coloured per aircraft, a
   fleet register. Controlling aircraft from the platform is out of scope.
 - **Members directory** - show who signed an observation or report by name;
   users RLS is self-only today, so the UI shows "Signed" without a name.
