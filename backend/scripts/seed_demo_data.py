@@ -35,8 +35,8 @@ import json
 import sys
 import uuid
 import zipfile
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -76,6 +76,11 @@ ILLUSTRATIVE_PARCEL = REPO_ROOT / "fixtures" / "synthetic" / "illustratief_perce
 # Every name starts with "Demo" so demo records can never be mistaken for a
 # real customer in the same organization.
 DEMO_REFERENCE_PREFIX = "DEMO"
+# The synthetic Dutch job is flown by two drones; "SYNTH" marks both.
+DEMO_DRONES = (
+    ("SYNTH Agras T50-01", "SYNTH00000000000T501"),
+    ("SYNTH Agras T50-02", "SYNTH00000000000T502"),
+)
 
 
 @dataclass
@@ -113,11 +118,26 @@ def synthetic_dutch_job(parcels_geojson: dict) -> DemoJob:
     start = datetime(2026, 5, 12, 8, 30, tzinfo=synthetic_flights.ZoneInfo("Europe/Amsterdam"))
     plan = synthetic_flights.SprayPlan()
     job = synthetic_flights.plan_job(parcel, plan=plan, start=start, seed=1)
+    # Two drones, one pilot (DJI Multi-Aircraft Control, ADR 0018): every
+    # second flight goes to the second drone, taking off two minutes after
+    # the first drone's flight before it - so the job page shows two
+    # aircraft and their overlapping flights.
     files = []
+    previous_start = start
     for flight in job.flights:
         record_id = f"R{9_000_000_000 + flight.index}"
-        name = synthetic_flights.dji_agms_filename(flight, record_id, filename_tz="Asia/Shanghai")
-        files.append((name, synthetic_flights.dji_agms_kml(flight, plan, record_id=record_id)))
+        name_and_serial = DEMO_DRONES[(flight.index - 1) % len(DEMO_DRONES)]
+        if flight.index % 2 == 0:
+            flight = replace(flight, started_at=previous_start + timedelta(minutes=2))
+        previous_start = flight.started_at
+        aircraft_name, serial = name_and_serial
+        name = synthetic_flights.dji_agms_filename(
+            flight, record_id, filename_tz="Asia/Shanghai", aircraft_name=aircraft_name
+        )
+        kml = synthetic_flights.dji_agms_kml(
+            flight, plan, record_id=record_id, aircraft_name=aircraft_name, serial=serial
+        )
+        files.append((name, kml))
     label = str(props.get("naam") or props.get("gewas") or "BRP-perceel")
     return DemoJob(
         reference=f"{DEMO_REFERENCE_PREFIX} · Nederlands perceel, synthetische DJI-vluchten",

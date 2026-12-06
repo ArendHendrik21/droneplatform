@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   flightDates,
+  knownOf,
+  showReportAircraft,
   formatDateNl,
   formatDurationNl,
   formatHaNl,
@@ -94,5 +96,34 @@ describe("recordDisplayRows", () => {
     expect(byLabel["Starttijd"].value).toBe("08:30 (Europe/Amsterdam)");
     expect(byLabel["Toelatingsnummer"].value).toBeNull();
     expect(byLabel["Gewas"].value).toBeNull();
+  });
+});
+
+describe("per-aircraft figures (ADR 0018)", () => {
+  const row = {
+    label: "T50-01",
+    make_model: "DJI Agras T50",
+    identifier: "SN-A",
+    flight_count: 2,
+    application_flight_count: 2,
+    duration_seconds: 600,
+    duration_known_count: 2,
+    application_volume_liters: 40,
+    volume_known_count: 2,
+  };
+
+  it("says over how many flights a partial sum runs, and keeps missing missing", () => {
+    expect(knownOf("10 min", 2, 2)).toBe("10 min");
+    expect(knownOf("10 min", 1, 2)).toBe("10 min (1 van 2)");
+    expect(knownOf(null, 0, 2)).toBeNull();
+  });
+
+  it("shows the table only when it adds something", () => {
+    expect(showReportAircraft({ included: true })).toBe(false); // snapshot before schema 4
+    expect(showReportAircraft({ included: true, aircraft: [row] })).toBe(false);
+    expect(showReportAircraft({ included: true, aircraft: [row, { ...row, identifier: "SN-B" }] })).toBe(true);
+    expect(
+      showReportAircraft({ included: true, aircraft: [row], unidentified_aircraft_flight_count: 1 })
+    ).toBe(true);
   });
 });

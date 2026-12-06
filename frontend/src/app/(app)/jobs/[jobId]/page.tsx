@@ -16,6 +16,7 @@ import type {
   ComplianceChecklist,
   ObservationPhoto,
   Job,
+  JobAircraftOverview,
   Observation,
   Organization,
   ParcelCoverage,
@@ -26,6 +27,8 @@ import ProcessingStatusBadge from "@/components/ProcessingStatusBadge";
 import { updateJob } from "./actions";
 import ApplicationRecordsSection from "./ApplicationRecordsSection";
 import ParcelCoverageSection from "./ParcelCoverageSection";
+import AircraftSection from "./AircraftSection";
+import { flightAircraftLabel } from "@/lib/aircraft";
 import CustomerReportsSection from "./CustomerReportsSection";
 import ObservationsSection from "./ObservationsSection";
 import CommercialSection from "./CommercialSection";
@@ -65,6 +68,7 @@ export default async function JobDetailPage({
     documents,
     compliance,
     observationPhotos,
+    aircraftOverview,
   ] = await Promise.all([
       listJobFlights(jobId),
       backendFetch<Customer[]>("/api/v1/customers"),
@@ -79,6 +83,7 @@ export default async function JobDetailPage({
       backendFetch<StoredDocument[]>(`/api/v1/documents?job_id=${jobId}`),
       backendFetch<ComplianceChecklist>(`/api/v1/jobs/${jobId}/compliance`),
       backendFetch<ObservationPhoto[]>(`/api/v1/jobs/${jobId}/observation-photos`),
+      backendFetch<JobAircraftOverview>(`/api/v1/jobs/${jobId}/aircraft`),
     ]);
   const boundUpdate = updateJob.bind(null, jobId);
 
@@ -183,6 +188,8 @@ export default async function JobDetailPage({
 
       <ParcelCoverageSection coverage={parcelCoverage} />
 
+      <AircraftSection overview={aircraftOverview} />
+
       <section id="flights" className="scroll-mt-6">
         <div className="flex items-baseline justify-between gap-6">
           <h2 className="section-title">Flights</h2>
@@ -211,8 +218,7 @@ export default async function JobDetailPage({
                     </Link>
                   </td>
                   <td className="hidden py-2.5 pr-4 align-top sm:table-cell">
-                    {flight.aircraft_manufacturer ?? "Unknown aircraft"}
-                    {flight.aircraft_model ? ` (${flight.aircraft_model})` : ""}
+                    {flightAircraftLabel(flight)}
                   </td>
                   <td className="py-2.5 pr-4 align-top">{describeFlightType(flight.flight_type)}</td>
                   <td className="py-2.5 align-top text-muted">

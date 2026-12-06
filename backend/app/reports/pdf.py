@@ -501,6 +501,71 @@ def _flights(section: dict) -> list:
     if any(i.get("time_source") == "file_name_unverified" for i in items):
         footnote += " * Tijd uit de bestandsnaam van de drone; de tijdzone daarvan is niet bevestigd."
     story.append(_p(footnote, "small"))
+    story.extend(_aircraft(section))
+    return story
+
+
+def _known_of(text: str | None, known: int, total: int) -> str | None:
+    """A sum over some flights says over how many (missing is not zero)."""
+    if text is None or known == total:
+        return text
+    return f"{text} ({known} van {total})"
+
+
+def _aircraft(section: dict) -> list:
+    """Figures per drone when more than one flew the job (schema 4,
+    docs/adr/0018-multi-aircraft-jobs.md). Older snapshots have no list."""
+    aircraft = section.get("aircraft") or []
+    unidentified = section.get("unidentified_aircraft_flight_count") or 0
+    if len(aircraft) < 2 and not (aircraft and unidentified):
+        return []
+    rows = []
+    for row in aircraft:
+        rows.append(
+            [
+                _value_cell(row["label"], missing="geen naam in bestand"),
+                _value_cell(row["make_model"]),
+                _value_cell(row["identifier"]),
+                _value_cell(str(row["flight_count"])),
+                _value_cell(
+                    _known_of(
+                        fmt_duration(row["duration_seconds"]),
+                        row["duration_known_count"],
+                        row["flight_count"],
+                    )
+                ),
+                (
+                    _value_cell(
+                        _known_of(
+                            fmt_litres(row["application_volume_liters"]),
+                            row["volume_known_count"],
+                            row["application_flight_count"],
+                        )
+                    )
+                    if row["application_flight_count"]
+                    else _value_cell(None, missing="geen toepassingsvlucht")
+                ),
+            ]
+        )
+    story: list = [
+        Spacer(1, 3 * mm),
+        _p(f"Uitgevoerd met {len(aircraft)} toestellen", "body"),
+        Spacer(1, 1 * mm),
+        _grid_table(
+            ["Toestel", "Type", "Serienummer", "Vluchten", "Duur", "Volume"],
+            rows,
+            [32 * mm, 30 * mm, 38 * mm, 18 * mm, 26 * mm, 26 * mm],
+        ),
+    ]
+    if unidentified:
+        story.append(Spacer(1, 1 * mm))
+        story.append(
+            _p(
+                f"{unidentified} vlucht{'en' if unidentified != 1 else ''} zonder serienummer in het "
+                "bronbestand; niet aan een toestel toegewezen.",
+                "small",
+            )
+        )
     return story
 
 

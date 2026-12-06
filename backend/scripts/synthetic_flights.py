@@ -354,15 +354,19 @@ def dji_agms_kml(
     *,
     record_id: str,
     task_area_unit: str = "acres",
+    aircraft_name: str = SYNTHETIC_AIRCRAFT_NAME,
+    serial: str = SYNTHETIC_SERIAL,
+    pilot: str = SYNTHETIC_PILOT,
 ) -> bytes:
     """One flight as an AGMS export. Task Area is written in `task_area_unit`
     ("acres" - the only unit seen in a real export so far - "ha" or "m2");
-    the parser keeps it verbatim and never converts it."""
+    the parser keeps it verbatim and never converts it. `aircraft_name`,
+    `serial` and `pilot` let a job be flown by several drones (ADR 0018)."""
     divisor = {"acres": ACRE_M2, "ha": 10_000.0, "m2": 1.0}[task_area_unit]
     data = [
-        ("Aircraft Name", SYNTHETIC_AIRCRAFT_NAME),
-        ("Flight Controller ID", SYNTHETIC_SERIAL),
-        ("Pilot Name", SYNTHETIC_PILOT),
+        ("Aircraft Name", aircraft_name),
+        ("Flight Controller ID", serial),
+        ("Pilot Name", pilot),
         ("Flight Time", f" {round(flight.flight_time_s * 1000)}"),
         ("Mode Selection", "Auto"),
         ("Height", _fmt(plan.height_m)),
@@ -403,9 +407,15 @@ def dji_agms_kml(
 """.encode()
 
 
-def dji_agms_filename(flight: SyntheticFlight, record_id: str, *, filename_tz: str) -> str:
+def dji_agms_filename(
+    flight: SyntheticFlight,
+    record_id: str,
+    *,
+    filename_tz: str,
+    aircraft_name: str = SYNTHETIC_AIRCRAFT_NAME,
+) -> str:
     stamp = flight.started_at.astimezone(ZoneInfo(filename_tz)).strftime("%Y%m%d%H%M%S")
-    return f"{SYNTHETIC_AIRCRAFT_NAME}_{stamp}_{record_id}.kml"
+    return f"{aircraft_name}_{stamp}_{record_id}.kml"
 
 
 def xag_kml(job: SyntheticJob, *, land_name: str, local_tz: str) -> bytes:

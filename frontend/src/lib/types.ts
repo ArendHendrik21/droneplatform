@@ -204,6 +204,9 @@ export interface JobFlightSummary {
   flight_type: FlightType;
   aircraft_manufacturer: string | null;
   aircraft_model: string | null;
+  // Which drone flew it (ADR 0018): serial groups, nickname labels.
+  aircraft_identifier: string | null;
+  aircraft_nickname: string | null;
   started_at: string | null;
   result_dataset_version: number;
   source_files: FlightSourceSummary[];
@@ -407,6 +410,20 @@ export interface ReportFlightTotals {
   volume_known_count: number;
 }
 
+// One drone in the customer report (ADR 0018). No pilot names, no summed
+// area: both stay in the internal view.
+export interface ReportFlightAircraft {
+  label: string | null;
+  make_model: string | null;
+  identifier: string;
+  flight_count: number;
+  application_flight_count: number;
+  duration_seconds: number | null;
+  duration_known_count: number;
+  application_volume_liters: number | null;
+  volume_known_count: number;
+}
+
 export interface ReportRecordRow {
   field: string;
   label: string;
@@ -432,7 +449,14 @@ export interface ReportSnapshot {
     flight_dates_from_file_name?: boolean;
   };
   sections: {
-    flights: { included: boolean; items?: ReportFlightItem[]; totals?: ReportFlightTotals };
+    flights: {
+      included: boolean;
+      items?: ReportFlightItem[];
+      totals?: ReportFlightTotals;
+      // Schema 4 and later (ADR 0018); older snapshots have neither.
+      aircraft?: ReportFlightAircraft[];
+      unidentified_aircraft_flight_count?: number;
+    };
     field: {
       included: boolean;
       property_name?: string | null;
@@ -817,4 +841,50 @@ export interface CalendarFeedStatus {
 export interface CalendarFeedCreated {
   url: string;
   created_at: string;
+}
+
+// GET /jobs/{job_id}/aircraft (docs/adr/0018-multi-aircraft-jobs.md). Sums
+// cover only flights carrying the value; *_unknown_flight_count says how
+// many do not. covered_area_m2 sums per-flight areas (overlap counted twice).
+export interface JobAircraft {
+  key: string;
+  manufacturer: string | null;
+  model: string | null;
+  identifier: string;
+  nicknames: string[];
+  pilot_names: string[];
+  flight_ids: string[];
+  application_flight_count: number;
+  reconnaissance_flight_count: number;
+  duration_seconds: number | null;
+  duration_unknown_flight_count: number;
+  application_volume_liters: number | null;
+  volume_unknown_flight_count: number;
+  covered_area_m2: number | null;
+  area_unknown_flight_count: number;
+}
+
+export type AircraftTimeBasis = "recorded" | "file_name" | "local_clock";
+
+export interface JobConcurrentFlights {
+  flight_a_id: string;
+  flight_b_id: string;
+  aircraft_a_key: string;
+  aircraft_b_key: string;
+  time_basis: AircraftTimeBasis;
+  overlap_seconds: number;
+  shared_pilot_name: string | null;
+}
+
+export type AircraftSignal =
+  | "same_pilot_concurrent_aircraft"
+  | "unidentified_aircraft"
+  | "concurrency_partly_unknown";
+
+export interface JobAircraftOverview {
+  aircraft: JobAircraft[];
+  unidentified_flight_ids: string[];
+  concurrent_flights: JobConcurrentFlights[];
+  incomparable_pair_count: number;
+  signals: AircraftSignal[];
 }

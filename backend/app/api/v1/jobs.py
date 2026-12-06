@@ -13,9 +13,13 @@ from app.customers.models import Customer
 from app.flights.ingestion.models import FlightSourceFile
 from app.flights.normalization.models import Flight, FlightSourceLink
 from app.flights.schemas import FlightSourceSummary
+from app.jobs.aircraft import aircraft_nickname, flight_input, summarize_job_aircraft
 from app.jobs.models import Job
 from app.jobs.parcel_coverage import compute_job_parcel_coverage
 from app.jobs.schemas import (
+    JobAircraft,
+    JobAircraftResponse,
+    JobConcurrentFlights,
     JobCreateRequest,
     JobFlightSourceSummary,
     JobFlightSummary,
@@ -273,6 +277,8 @@ async def list_job_flights(
             flight_type=flight.flight_type,
             aircraft_manufacturer=flight.aircraft_manufacturer,
             aircraft_model=flight.aircraft_model,
+            aircraft_identifier=flight.aircraft_identifier,
+            aircraft_nickname=aircraft_nickname(flight.source_specific_data),
             started_at=flight.started_at,
             result_dataset_version=flight.result_dataset_version,
             source_files=links_by_flight[flight.id],
@@ -283,6 +289,70 @@ async def list_job_flights(
         )
         for flight in flights
     ]
+
+
+@router.get("/{job_id}/aircraft", response_model=JobAircraftResponse)
+async def get_job_aircraft(
+    job_id: uuid.UUID,
+    context: RequestContext = Depends(require_staff_role),
+    session: AsyncSession = Depends(get_db_session),
+) -> JobAircraftResponse:
+    """The aircraft that flew this job, with per-aircraft figures and the
+    flights of different aircraft that overlap in time
+    (docs/adr/0018-multi-aircraft-jobs.md). Recomputed on every request from
+    the stored flights - nothing to keep in sync. Internal: carries
+    source-reported pilot names (FLIGHT_DATA_SPEC.md §7).
+    """
+    await _get_job_or_404(session, job_id)
+    flights = (
+        (
+            await session.execute(
+                select(Flight)
+                .where(Flight.job_id == job_id)
+                .order_by(Flight.started_at.nullslast(), Flight.created_at, Flight.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    summary = summarize_job_aircraft([flight_input(f) for f in flights])
+    return JobAircraftResponse(
+        aircraft=[
+            JobAircraft(
+                key=g.key,
+                manufacturer=g.manufacturer,
+                model=g.model,
+                identifier=g.identifier,
+                nicknames=g.nicknames,
+                pilot_names=g.pilot_names,
+                flight_ids=g.flight_ids,
+                application_flight_count=g.application_flight_count,
+                reconnaissance_flight_count=g.reconnaissance_flight_count,
+                duration_seconds=g.duration_seconds,
+                duration_unknown_flight_count=g.duration_unknown_flight_count,
+                application_volume_liters=g.application_volume_liters,
+                volume_unknown_flight_count=g.volume_unknown_flight_count,
+                covered_area_m2=g.covered_area_m2,
+                area_unknown_flight_count=g.area_unknown_flight_count,
+            )
+            for g in summary.aircraft
+        ],
+        unidentified_flight_ids=summary.unidentified_flight_ids,
+        concurrent_flights=[
+            JobConcurrentFlights(
+                flight_a_id=p.flight_a_id,
+                flight_b_id=p.flight_b_id,
+                aircraft_a_key=p.aircraft_a_key,
+                aircraft_b_key=p.aircraft_b_key,
+                time_basis=p.time_basis.value,
+                overlap_seconds=p.overlap_seconds,
+                shared_pilot_name=p.shared_pilot_name,
+            )
+            for p in summary.concurrent_pairs
+        ],
+        incomparable_pair_count=summary.incomparable_pair_count,
+        signals=[s.value for s in summary.signals],
+    )
 
 
 @router.get("/{job_id}/flight-sources", response_model=list[JobFlightSourceSummary])

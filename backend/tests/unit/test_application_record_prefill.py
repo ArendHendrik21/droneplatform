@@ -159,12 +159,33 @@ def test_product_name_only_when_the_flights_agree() -> None:
     assert "product_name" not in result.values
 
 
-def test_applicator_only_when_every_flight_names_the_same_pilot() -> None:
+def test_applicator_only_when_every_flight_names_a_pilot() -> None:
     result = propose_from_flights([_flight(pilot_name="J. de Vries")] * 2)
     assert result.values["applicator_name"].value == "J. de Vries"
 
     result = propose_from_flights([_flight(pilot_name="J. de Vries"), _flight(pilot_name=None)])
     assert "applicator_name" not in result.values
+
+
+def test_several_pilots_are_all_named_as_applicator() -> None:
+    # Two drones, two pilots (ADR 0018): one record naming both.
+    flights = [
+        _flight(pilot_name="J. de Vries"),
+        _flight(pilot_name="M. Rossi"),
+        _flight(pilot_name="J. de Vries "),
+    ]
+    applicator = propose_from_flights(flights).values["applicator_name"]
+    assert applicator.value == "J. de Vries; M. Rossi"
+    assert applicator.provenance.derivation_type is DerivationType.CALCULATED
+    assert applicator.provenance.calculation_method == "distinct pilots of 3 application flights"
+    assert applicator.provenance.source_field.count("pilot_name") == 3
+
+
+def test_too_many_pilots_for_the_field_leave_it_to_the_operator() -> None:
+    flights = [_flight(pilot_name=f"Pilot {n} " + "x" * 30) for n in range(8)]
+    result = propose_from_flights(flights)
+    assert "applicator_name" not in result.values
+    assert any(note.startswith("Applicator: the flights name 8 pilots") for note in result.notes)
 
 
 def test_equipment_does_not_repeat_a_manufacturer_already_in_the_model_name() -> None:

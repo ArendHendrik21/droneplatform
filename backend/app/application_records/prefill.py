@@ -25,7 +25,9 @@ from app.organizations.time_zone import DEFAULT_TIME_ZONE
 # The default for callers that do not pass the organization's zone; the
 # zone actually used is recorded on the PrefillResult and the record.
 RECORD_TIME_ZONE = DEFAULT_TIME_ZONE
-PREFILL_VERSION = 1
+# 2: applicator_name lists every pilot when the flights name different ones
+#    (docs/adr/0018-multi-aircraft-jobs.md); before, it stayed empty.
+PREFILL_VERSION = 2
 
 _SOURCE_FIELD_MAX = 200
 _NORMALIZED_VALUE_MAX = 200
@@ -391,6 +393,9 @@ def _prefill_product_and_dose(flights: Sequence[FlightFacts], result: PrefillRes
         )
 
 
+_APPLICATOR_MAX = 200  # ApplicationRecord.applicator_name is String(200)
+
+
 def _aircraft_label(flight: FlightFacts) -> str | None:
     manufacturer, model = flight.aircraft_manufacturer, flight.aircraft_model
     if model and manufacturer and model.lower().startswith(manufacturer.lower()):
@@ -423,11 +428,34 @@ def _prefill_equipment_and_applicator(flights: Sequence[FlightFacts], result: Pr
                 calculation_method=f"distinct aircraft of {len(flights)} application flights",
             )
 
-    pilot = _agreed_value(flights, "pilot_name")
-    if pilot is not None:
+    # Every flight must name a pilot: a list with a gap would read as the
+    # full list of who applied. Several drones flown by several pilots give
+    # every pilot, in flight order (ADR 0018).
+    pilots = [f.pilot_name.strip() if f.pilot_name else None for f in flights]
+    if not pilots or not all(pilots):
+        return
+    distinct_pilots = list(dict.fromkeys(pilots))
+    if len(distinct_pilots) == 1:
+        only = distinct_pilots[0]
         result.values["applicator_name"] = _copied(
-            flights[0], "pilot_name", pilot, normalized_value=str(pilot), normalized_unit=None
+            flights[0], "pilot_name", only, normalized_value=only, normalized_unit=None
         )
+        return
+    text = "; ".join(distinct_pilots)
+    if len(text) > _APPLICATOR_MAX:
+        result.notes.append(
+            f"Applicator: the flights name {len(distinct_pilots)} pilots, too many to fit the field. "
+            "Enter who applied"
+        )
+        return
+    result.values["applicator_name"] = _combined(
+        flights,
+        "pilot_name",
+        text,
+        normalized_value=text,
+        normalized_unit=None,
+        calculation_method=f"distinct pilots of {len(flights)} application flights",
+    )
 
 
 def propose_from_flights(

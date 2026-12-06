@@ -8,6 +8,8 @@ function flight(overrides: Partial<JobFlightSummary> = {}): JobFlightSummary {
     flight_type: "application",
     aircraft_manufacturer: "DJI",
     aircraft_model: null,
+    aircraft_identifier: null,
+    aircraft_nickname: null,
     started_at: null,
     result_dataset_version: 1,
     source_files: [],

@@ -78,6 +78,20 @@ function formatValue(value: string | number | null): string | null {
   return value;
 }
 
+// A sum over some flights says over how many, as in the PDF.
+export function knownOf(text: string | null, known: number, total: number): string | null {
+  if (text === null || known === total) return text;
+  return `${text} (${known} van ${total})`;
+}
+
+// The per-aircraft table appears when more than one drone flew the job, or
+// when some flights could not be assigned to the one that did (ADR 0018).
+export function showReportAircraft(section: ReportSnapshot["sections"]["flights"]): boolean {
+  const aircraft = section.aircraft ?? [];
+  const unidentified = section.unidentified_aircraft_flight_count ?? 0;
+  return aircraft.length > 1 || (aircraft.length > 0 && unidentified > 0);
+}
+
 export function flightDates(snapshot: ReportSnapshot): string | null {
   const first = formatDateNl(snapshot.job.first_flight_date);
   const last = formatDateNl(snapshot.job.last_flight_date);

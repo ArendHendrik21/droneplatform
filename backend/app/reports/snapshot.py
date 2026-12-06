@@ -30,6 +30,7 @@ from app.application_records import service as record_service
 from app.application_records.models import ApplicationRecord
 from app.customers.models import Customer
 from app.flights.normalization.models import Flight, FlightType
+from app.jobs.aircraft import flight_input, summarize_job_aircraft
 from app.jobs.models import Job
 from app.jobs.parcel_coverage import JobParcelCoverageStatus, compute_job_parcel_coverage
 from app.observations.models import SIGNED_FINDINGS, Observation
@@ -40,7 +41,10 @@ from app.reports.models import ReportSection
 
 # 2: adds the observations section (docs/adr/0009-observations.md).
 # 3: observation items list their photos by checksum (docs/adr/0016).
-SNAPSHOT_SCHEMA_VERSION = 3
+# 4: flights list the aircraft that flew the job, with figures per aircraft,
+#    and a flight's aircraft cell carries the operator's name for the drone
+#    (docs/adr/0018-multi-aircraft-jobs.md).
+SNAPSHOT_SCHEMA_VERSION = 4
 
 SECTION_TITLES: dict[str, str] = {
     ReportSection.OBSERVATIONS.value: "Waarnemingen",
@@ -223,11 +227,14 @@ async def _flights_section(session: AsyncSession, job: Job, zone: ZoneInfo) -> t
         .scalars()
         .all()
     )
+    inputs = [flight_input(flight) for flight in flights]
     items = []
-    for flight in flights:
+    for flight, facts in zip(flights, inputs, strict=True):
         start = _local(flight.started_at, zone)
         end = _local(flight.ended_at, zone)
-        aircraft = " ".join(p for p in (flight.aircraft_manufacturer, flight.aircraft_model) if p) or None
+        make = " ".join(p for p in (flight.aircraft_manufacturer, flight.aircraft_model) if p) or None
+        # The operator's name for the drone first, as on the job page.
+        aircraft = f"{facts.nickname} ({make})" if facts.nickname and make else facts.nickname or make
         local_date = start.date().isoformat() if start else None
         local_start = start.strftime("%H:%M") if start else None
         time_source = "flight_data" if start else None
@@ -282,7 +289,32 @@ async def _flights_section(session: AsyncSession, job: Job, zone: ZoneInfo) -> t
         "last_local_date": dates[-1] if dates else None,
         "dates_from_file_name": bool(dates) and not verified,
     }
-    return {"included": True, "items": items, "totals": totals}, flights
+    # Per aircraft, from the same grouping as the job page. Pilot names stay
+    # out: they are internal (FLIGHT_DATA_SPEC.md §7). So does the summed
+    # area per aircraft - it counts overlap twice; the coverage section has
+    # the job's area on the parcel.
+    summary = summarize_job_aircraft(inputs)
+    aircraft_rows = [
+        {
+            "label": group.nicknames[0] if group.nicknames else None,
+            "make_model": " ".join(p for p in (group.manufacturer, group.model) if p) or None,
+            "identifier": group.identifier,
+            "flight_count": len(group.flight_ids),
+            "application_flight_count": group.application_flight_count,
+            "duration_seconds": group.duration_seconds,
+            "duration_known_count": len(group.flight_ids) - group.duration_unknown_flight_count,
+            "application_volume_liters": group.application_volume_liters,
+            "volume_known_count": group.application_flight_count - group.volume_unknown_flight_count,
+        }
+        for group in summary.aircraft
+    ]
+    return {
+        "included": True,
+        "items": items,
+        "totals": totals,
+        "aircraft": aircraft_rows,
+        "unidentified_aircraft_flight_count": len(summary.unidentified_flight_ids),
+    }, flights
 
 
 def _feature(layer: str, geometry, **properties: object) -> dict:
