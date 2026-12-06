@@ -82,6 +82,10 @@ class JobFlightSummary(BaseModel):
     flight_type: FlightType
     aircraft_manufacturer: str | None
     aircraft_model: str | None
+    # Which drone flew it, for jobs flown with several (ADR 0018): the
+    # hardware identifier groups, the operator's nickname labels.
+    aircraft_identifier: str | None = None
+    aircraft_nickname: str | None = None
     started_at: datetime | None
     result_dataset_version: int
     source_files: list[FlightSourceSummary]
@@ -141,3 +145,52 @@ class ParcelCoverageResponse(BaseModel):
     # MapLibre FeatureCollection: parcel_boundary, parcel_covered,
     # parcel_uncovered, sprayed_outside - only layers with data.
     map: dict = {}
+
+
+class JobAircraft(BaseModel):
+    """One aircraft that flew the job (docs/adr/0018-multi-aircraft-jobs.md).
+    Sums cover only flights that carry the value; the *_unknown_flight_count
+    next to each says how many do not (missing is not zero). covered_area_m2
+    is the sum of per-flight calculated areas: overlap between this
+    aircraft's own flights is counted twice - the job's area within the
+    parcel is GET /jobs/{id}/parcel-coverage."""
+
+    key: str
+    manufacturer: str | None
+    model: str | None
+    identifier: str
+    nicknames: list[str]
+    # Source-reported, personal data (FLIGHT_DATA_SPEC.md §7): internal only.
+    pilot_names: list[str]
+    flight_ids: list[uuid.UUID]
+    application_flight_count: int
+    reconnaissance_flight_count: int
+    duration_seconds: float | None
+    duration_unknown_flight_count: int
+    application_volume_liters: float | None
+    volume_unknown_flight_count: int
+    covered_area_m2: float | None
+    area_unknown_flight_count: int
+
+
+class JobConcurrentFlights(BaseModel):
+    flight_a_id: uuid.UUID
+    flight_b_id: uuid.UUID
+    aircraft_a_key: str
+    aircraft_b_key: str
+    # recorded | file_name | local_clock - only file_name/local_clock rest on
+    # a time without an established zone, assumed equal for both flights.
+    time_basis: str
+    overlap_seconds: float
+    shared_pilot_name: str | None
+
+
+class JobAircraftResponse(BaseModel):
+    """GET /jobs/{job_id}/aircraft. Signals inform; they never say whether
+    an operation was allowed (SECURITY.md §21)."""
+
+    aircraft: list[JobAircraft]
+    unidentified_flight_ids: list[uuid.UUID]
+    concurrent_flights: list[JobConcurrentFlights]
+    incomparable_pair_count: int
+    signals: list[str]

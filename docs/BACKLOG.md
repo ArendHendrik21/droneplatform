@@ -123,6 +123,11 @@ See docs/adr/0005-application-record.md for the decisions these follow from.
   open completion point naming the fields (docs/adr/0015-attention.md).
 - ~~**Observation photos**~~ - done (docs/adr/0016-observation-photos.md).
   Still open: photos in the customer report, thumbnails.
+- **Jobs flown with several aircraft** - aircraft overview, overlapping
+  flights and the one-pilot signal done (docs/adr/0018-multi-aircraft-jobs.md).
+  Still open: per-aircraft figures in the customer report, applicator name
+  when flights name different pilots, coverage coloured per aircraft, a
+  fleet register. Controlling aircraft from the platform is out of scope.
 - **Members directory** - show who signed an observation or report by name;
   users RLS is self-only today, so the UI shows "Signed" without a name.
 - **DJI Agras data access** - DJI's Mobile SDK v5 lists enterprise and

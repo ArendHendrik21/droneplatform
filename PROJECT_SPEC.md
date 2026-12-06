@@ -303,6 +303,14 @@ The operator should be able to inspect:
 - imagery layers (`reconnaissance` flights)
 - additional available layers
 
+### Aircraft
+A job may be flown by several aircraft at once - one pilot per drone, or one pilot flying several from one controller. The operator should see, per aircraft (identified by manufacturer and hardware serial, labelled with the operator's nickname):
+- flights, flight time, volume and flown area, with missing values shown as missing
+- the source-reported pilot(s)
+- flights of different aircraft that overlap in time, and a signal to check the operational authorisation when one pilot is named on overlapping flights of several aircraft
+
+The platform documents multi-aircraft work; it does not control aircraft. See docs/adr/0018-multi-aircraft-jobs.md.
+
 ### Data quality
 Examples:
 - missing field boundary

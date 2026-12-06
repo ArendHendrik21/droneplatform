@@ -76,11 +76,14 @@ async def test_seed_builds_four_demo_jobs_through_the_real_pipeline() -> None:
     assert sorted(b.source_type.value for b in boundaries) == [
         "derived_from_flight", "derived_from_flight", "imported",
     ]
+    drone_names = {name for name, _ in seed_module.DEMO_DRONES}
     synthetic = [
         f for f in flights
-        if (f.source_specific_data or {}).get("dji", {}).get("Aircraft Name") == "SYNTH Agras T50"
+        if (f.source_specific_data or {}).get("dji", {}).get("Aircraft Name") in drone_names
     ]
     assert len(synthetic) == synthetic_flight_count
+    # The Dutch job is flown by two drones (ADR 0018).
+    assert {f.aircraft_identifier for f in synthetic} == {serial for _, serial in seed_module.DEMO_DRONES}
 
     records = await _owner_query(select(ApplicationRecord).where(ApplicationRecord.organization_id == org_id))
     complete = [r for r in records if r.authorisation_number == "DEMO-00000"]
